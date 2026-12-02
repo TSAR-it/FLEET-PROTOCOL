@@ -21,7 +21,7 @@ services:
       context: .
       dockerfile: Backend/Dockerfile
       args:
-        FLEET_BUILD_REVISION: ${FLEET_BUILD_REVISION:?Set FLEET_BUILD_REVISION to the source Git commit}
+        FLEET_BUILD_REVISION: ${FLEET_BUILD_REVISION:-}
     environment:
       ASPNETCORE_HTTP_PORTS: 8080
       FLEET_API_TOKEN: ${FLEET_API_TOKEN:?Set FLEET_API_TOKEN in .env}

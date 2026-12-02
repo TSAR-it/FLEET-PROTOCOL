@@ -7,7 +7,7 @@ RUN dotnet restore Backend/FleetProtocol.Api
 COPY Assets/Simulation/ Assets/Simulation/
 COPY Backend/FleetProtocol.Api/ Backend/FleetProtocol.Api/
 ARG FLEET_BUILD_REVISION
-RUN dotnet publish Backend/FleetProtocol.Api --no-restore -c Release -o /app -p:SourceRevisionId="${FLEET_BUILD_REVISION}"
+RUN test -n "$FLEET_BUILD_REVISION" && dotnet publish Backend/FleetProtocol.Api --no-restore -c Release -o /app -p:SourceRevisionId="${FLEET_BUILD_REVISION}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
