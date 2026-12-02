@@ -32,10 +32,14 @@ namespace FleetProtocol.Simulation
         {
             // Thrust can use existing momentum but cannot raise its magnitude above the limit.
             // Retain speed received from an impact when it already exceeds the engine limit.
-            float allowedSpeed = MathF.Max(speedLimit, Velocity.Length());
+            float allowedSpeedSquared = MathF.Max(
+                speedLimit * speedLimit,
+                Velocity.LengthSquared()
+            );
             Vector2 velocity = Velocity + acceleration * step;
-            if (velocity.LengthSquared() > allowedSpeed * allowedSpeed)
-                velocity = Vector2.Normalize(velocity) * allowedSpeed;
+            float candidateSpeedSquared = velocity.LengthSquared();
+            if (candidateSpeedSquared > allowedSpeedSquared)
+                velocity *= MathF.Sqrt(allowedSpeedSquared / candidateSpeedSquared);
 
             return new MotionState(
                 Position,

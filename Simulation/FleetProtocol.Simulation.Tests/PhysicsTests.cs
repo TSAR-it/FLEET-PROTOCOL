@@ -18,6 +18,15 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void DiagonalVelocityDoesNotRoundDownWhileCoastingOverTheLimit()
+        {
+            var initial = new MotionState(Vector2.Zero, Vector2.One);
+            MotionState next = initial.Accelerate(Vector2.Zero, 0, 1, 1);
+
+            Assert.Equal(Vector2.One, next.Velocity);
+        }
+
+        [Fact]
         public void IntegrationUsesUpdatedLinearAndAngularVelocity()
         {
             var initial = new MotionState(Vector2.Zero, Vector2.Zero);
