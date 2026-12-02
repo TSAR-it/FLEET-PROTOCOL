@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RuleSet Name="Fleet Protocol C# diagnostics" Description="Compiler diagnostics for Unity builds" ToolsVersion="15.0">
+  <Rules AnalyzerId="Microsoft.CodeAnalysis.CSharp" RuleNamespace="Microsoft.CodeAnalysis.CSharp">
+    <Rule Id="CS0162" Action="Error" />
+    <Rule Id="CS0219" Action="Error" />
+    <Rule Id="CS0472" Action="Error" />
+  </Rules>
+</RuleSet>
