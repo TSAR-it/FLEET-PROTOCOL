@@ -4,6 +4,16 @@ Unity 2D project. Open the repository root in Unity Hub with the editor version
 recorded in `ProjectSettings/ProjectVersion.txt` and install the Web Build Support
 module for that version.
 
+## Builds and updates
+
+- [Development notes](DEVNOTES.md)
+- [News](NEWS.md)
+- [WebGL builds](https://github.com/TSAR-it/FLEET-PROTOCOL/releases)
+- [Public project repository](https://github.com/TSAR-it/FLEET-PROTOCOL-PUBLIC)
+
+Publish player-facing notes and news in both repositories. Attach verified
+WebGL ZIP archives to the matching GitHub Release in each repository.
+
 ## P0 flight range
 
 Open `Assets/Scenes/Range.unity` in Unity and press Play. The range runs a fixed
