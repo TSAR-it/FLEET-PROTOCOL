@@ -72,12 +72,8 @@ internal sealed class RunStore(NpgsqlDataSource dataSource)
             cancellationToken
         );
 
-    internal Task<RunReplay?> FindReplayAsync(Guid id, CancellationToken cancellationToken) =>
-        ReadAsync<RunReplay>(
-            "SELECT replay FROM fleet_runs WHERE id = @key",
-            id,
-            cancellationToken
-        );
+    internal Task<string?> FindReplayAsync(Guid id, CancellationToken cancellationToken) =>
+        ReadJsonAsync("SELECT replay FROM fleet_runs WHERE id = @key", id, cancellationToken);
 
     internal async Task<bool> TrySaveAsync(RecordedRun run, CancellationToken cancellationToken)
     {
@@ -109,12 +105,19 @@ internal sealed class RunStore(NpgsqlDataSource dataSource)
     }
 
     private async Task<T?> ReadAsync<T>(string sql, Guid key, CancellationToken cancellationToken)
-        where T : class
+        where T : class =>
+        await ReadJsonAsync(sql, key, cancellationToken) is { } json
+            ? JsonSerializer.Deserialize<T>(json, Json)
+            : null;
+
+    private async Task<string?> ReadJsonAsync(
+        string sql,
+        Guid key,
+        CancellationToken cancellationToken
+    )
     {
         await using var command = dataSource.CreateCommand(sql);
         command.Parameters.AddWithValue("key", key);
-        return await command.ExecuteScalarAsync(cancellationToken) is string json
-            ? JsonSerializer.Deserialize<T>(json, Json)
-            : null;
+        return (string?)await command.ExecuteScalarAsync(cancellationToken);
     }
 }

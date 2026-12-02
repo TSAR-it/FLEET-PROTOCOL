@@ -109,7 +109,7 @@ runs.MapGet("/{id:guid}", async (Guid id, CancellationToken cancellationToken) =
 );
 runs.MapGet("/{id:guid}/replay", async (Guid id, CancellationToken cancellationToken) =>
     await store.FindReplayAsync(id, cancellationToken) is { } replay
-        ? Results.Ok(replay)
+        ? Results.Text(replay, "application/json")
         : Results.NotFound()
 );
 

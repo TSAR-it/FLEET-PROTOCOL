@@ -36,3 +36,15 @@ health endpoints provide only status codes and need no token.
 The replay format is for the completed diagnostic scenario. A future live
 battle API needs per-observer projections and access control before serving
 snapshots to game clients. The operator token belongs on trusted clients.
+
+## Service boundaries
+
+The game rules live in the shared C# assembly. The API owns scenario selection,
+authorization and persistence. PostgreSQL commits the summary and raw versioned
+replay together. A replay read returns its stored format directly, so changing
+a future serializer does not rewrite a historical payload.
+
+The diagnostic token authorizes one operator. A live deployment with multiple
+players will need player identity, per-fleet permissions, and a separate
+projection for each observer. Keep the simulation authoritative and generate
+projections before any live data reaches clients.
