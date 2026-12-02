@@ -66,7 +66,7 @@ jobs:
           echo "::add-mask::$FLEET_API_TOKEN"
           db_password="$(openssl rand -hex 32)"
           echo "::add-mask::$db_password"
-          printf 'POSTGRES_PASSWORD=%s\n' "$db_password" > .env
+          printf 'POSTGRES_PASSWORD=%s\nFLEET_API_TOKEN=%s\n' "$db_password" "$FLEET_API_TOKEN" > .env
           docker compose config --quiet
           docker compose up -d --build
           python3 Backend/smoke.py create "$RUNNER_TEMP/range.json"
