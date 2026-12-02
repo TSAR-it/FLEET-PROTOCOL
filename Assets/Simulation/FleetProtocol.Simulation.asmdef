@@ -1,0 +1,5 @@
+{
+  "name": "FleetProtocol.Simulation",
+  "rootNamespace": "FleetProtocol.Simulation",
+  "noEngineReferences": true
+}
