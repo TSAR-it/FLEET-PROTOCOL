@@ -30,7 +30,7 @@ jobs:
       - name: Check C# formatting
         run: |
           dotnet tool restore
-          dotnet csharpier check Assets Packages Simulation
+          dotnet csharpier check Assets Packages Simulation Backend
 
       - name: Test the headless simulation
         run: dotnet test Simulation/FleetProtocol.Simulation.Tests --configuration Release
@@ -46,9 +46,48 @@ jobs:
           tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
 
+  backend:
+    name: PostgreSQL API integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      FLEET_BUILD_REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run and verify the backend
+        shell: bash
+        run: |
+          umask 077
+          export FLEET_API_TOKEN
+          FLEET_API_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$FLEET_API_TOKEN"
+          db_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$db_password"
+          printf 'POSTGRES_PASSWORD=%s\n' "$db_password" > .env
+          docker compose config --quiet
+          docker compose up -d --build
+          python3 Backend/smoke.py create "$RUNNER_TEMP/range.json"
+          docker compose restart api
+          python3 Backend/smoke.py verify "$RUNNER_TEMP/range.json"
+          docker compose stop db
+          python3 Backend/smoke.py outage
+          docker compose start db
+          python3 Backend/smoke.py verify "$RUNNER_TEMP/range.json"
+
+      - name: Print service logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Clean up CI containers
+        if: always()
+        run: docker compose down --volumes
+
   build:
     name: Build WebGL
-    needs: quality
+    needs: [quality, backend]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60

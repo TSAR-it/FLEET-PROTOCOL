@@ -56,14 +56,18 @@ assets through the Unity Project window so their `.meta` files and references mo
 with them. Keep editor-only scripts in an `Editor/` folder. Design and production
 documents live in the project's shared Google Drive folder.
 
+## Backend
+
+See [the backend guide](Backend/README.md) to start the PostgreSQL replay API.
+
 ## Code checks
 
 With the .NET 10 SDK installed, run these from the repository root.
 
 ```sh
 dotnet tool restore
-dotnet csharpier format Assets Packages Simulation
-dotnet csharpier check Assets Packages Simulation
+dotnet csharpier format Assets Packages Simulation Backend
+dotnet csharpier check Assets Packages Simulation Backend
 actionlint
 ```
 

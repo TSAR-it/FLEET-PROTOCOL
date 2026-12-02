@@ -1,0 +1,38 @@
+# Fleet Protocol backend
+
+The operator API records the fixed 240-tick `range-p0` scenario. The Unity
+build can still run entirely offline. Completed diagnostics store every frame
+and contact, independently of future simulation releases.
+
+## Run locally
+
+Copy the root `.env.example` to `.env`, set a random API token and database
+password with `openssl rand -hex 32`, and set the file mode to `0600`. Keep the
+file outside release archives. Run from the repository root.
+
+```sh
+FLEET_BUILD_REVISION="$(git rev-parse HEAD)" docker compose up -d --build
+curl -fsS http://127.0.0.1:8086/health/ready
+```
+
+Compose binds the API to loopback. PostgreSQL uses only the project network.
+Use an SSH tunnel to reach the remote loopback port. A normal stop or restart
+preserves the database volume. Back up PostgreSQL before a schema upgrade.
+Readiness returns HTTP 503 when the database or schema is unavailable.
+
+## API
+
+Supply `Authorization: Bearer <operator token>` for each API request. The
+health endpoints provide only status codes and need no token.
+
+- `POST /api/v1/runs` takes `{"requestId":"<uuid>","scenarioId":"range-p0"}`.
+  It returns 201 for a new run and 200 for a repeated matching request. A reused
+  request ID with another scenario returns 409. A saturated server returns 429.
+- `GET /api/v1/runs/{id}` returns the summary or 404.
+- `GET /api/v1/runs/{id}/replay` returns the stored timeline or 404. Position
+  and velocity are two-dimensional, headings use radians, and contact time
+  is measured in seconds from the start of the indicated tick.
+
+The replay format is for the completed diagnostic scenario. A future live
+battle API needs per-observer projections and access control before serving
+snapshots to game clients. The operator token belongs on trusted clients.
