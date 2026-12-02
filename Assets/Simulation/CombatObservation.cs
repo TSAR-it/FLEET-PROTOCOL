@@ -11,7 +11,7 @@ namespace FleetProtocol.Simulation
             ShipBody observer,
             ShipBody[] ownShips,
             VisibleShip[] enemies,
-            Projectile[] visibleProjectiles
+            VisibleProjectile[] visibleProjectiles
         )
         {
             Observer = observer;
@@ -23,7 +23,7 @@ namespace FleetProtocol.Simulation
         public ShipBody Observer { get; }
         public IReadOnlyList<ShipBody> OwnShips { get; }
         public IReadOnlyList<VisibleShip> Enemies { get; }
-        public IReadOnlyList<Projectile> Projectiles { get; }
+        public IReadOnlyList<VisibleProjectile> Projectiles { get; }
 
         public static CombatObservation ForFlagship(
             BattleSimulation battle,
@@ -64,7 +64,7 @@ namespace FleetProtocol.Simulation
                 }
             }
 
-            Projectile[] shots = battle
+            VisibleProjectile[] shots = battle
                 .Projectiles.Where(shot =>
                     shot.SourceFleet == fleet
                     || (
@@ -72,9 +72,22 @@ namespace FleetProtocol.Simulation
                         && Vector2.DistanceSquared(shot.Position, observer.Motion.Position) <= 144
                     )
                 )
+                .Select(shot => new VisibleProjectile(shot.Position, shot.Velocity))
                 .ToArray();
             return new CombatObservation(observer, own, visible.ToArray(), shots);
         }
+    }
+
+    public readonly struct VisibleProjectile
+    {
+        internal VisibleProjectile(Vector2 position, Vector2 velocity)
+        {
+            Position = position;
+            Velocity = velocity;
+        }
+
+        public Vector2 Position { get; }
+        public Vector2 Velocity { get; }
     }
 
     public readonly struct VisibleShip

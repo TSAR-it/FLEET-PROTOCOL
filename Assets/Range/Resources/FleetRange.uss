@@ -186,3 +186,8 @@
 .range-compact .range-field-header {
     flex-wrap: wrap;
 }
+
+.range-actions {
+    flex-direction: row;
+    align-items: center;
+}

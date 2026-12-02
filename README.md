@@ -40,6 +40,21 @@ contact energy as telemetry. Damage, armor, fog of war, and victory conditions
 belong to the next combat slice. FPGraph and the galaxy campaign follow the
 GDD milestones.
 
+## P1 tactical battle
+
+Select **Бой P1** in the range scene. The blue flagship provides the enemy
+observation feed. Ships spend reactor and battery power, consume ammunition,
+take directional armor and hull damage, and may fall back to their own warp
+zone. The battle ends through destruction or departure. Select **Полигон P0**
+to repeat the original diagnostic.
+
+```sh
+dotnet run --project Simulation/FleetProtocol.Range -- --skirmish
+```
+
+The P1 scenario uses preset fleets and provisional balance values. The backend
+API currently records P0. The P1 scenario runs locally in the game and runner.
+
 ## Project layout
 
 - `Assets/Scenes/` holds game scenes.

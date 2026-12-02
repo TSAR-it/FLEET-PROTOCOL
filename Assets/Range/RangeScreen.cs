@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using FleetProtocol.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -11,6 +12,15 @@ namespace FleetProtocol.Range
         private const int RangeTicks = 240;
 
         private RangeScenario scenario;
+        private SkirmishScenario skirmish;
+        private CombatObservation observation;
+        private Label title;
+        private Label ownStatus;
+        private Button mode;
+        private bool combat;
+        private BattleSimulation Battle => combat ? skirmish.Battle : scenario.Battle;
+        private bool Running =>
+            combat ? skirmish.Outcome == BattleOutcome.InProgress : Battle.Tick < RangeTicks;
         private RangePlot plot;
         private ScrollView contactLog;
         private Label emptyLog;
@@ -53,18 +63,28 @@ namespace FleetProtocol.Range
 
         private void Update()
         {
-            if (scenario.Battle.Tick >= RangeTicks)
+            if (!Running)
                 return;
 
             accumulator += Time.unscaledDeltaTime;
             const double tickDuration = 1d / BattleSimulation.TicksPerSecond;
             bool advanced = false;
-            while (accumulator >= tickDuration && scenario.Battle.Tick < RangeTicks)
+            while (accumulator >= tickDuration && Running)
             {
                 accumulator -= tickDuration;
-                scenario.Step();
-                foreach (BattleContact contact in scenario.Battle.Contacts)
-                    RegisterContact(contact);
+                if (combat)
+                {
+                    skirmish.Step();
+                    UpdateObservation();
+                }
+                else
+                    scenario.Step();
+
+                foreach (BattleContact contact in Battle.Contacts)
+                {
+                    if (!combat || IsObservable(contact))
+                        RegisterContact(contact);
+                }
                 advanced = true;
             }
 
@@ -79,10 +99,18 @@ namespace FleetProtocol.Range
             var header = AddElement(root, "range-header");
             var titles = AddElement(header, "range-titles");
             AddLabel(titles, "range-brand", "FLEET PROTOCOL");
-            AddLabel(titles, "range-title", "Испытательный полигон");
+            title = AddLabel(titles, "range-title", "Испытательный полигон");
+            var actions = AddElement(header, "range-actions");
+            mode = new Button(() =>
+            {
+                combat = !combat;
+                Restart();
+            });
+            mode.AddToClassList("range-restart");
+            actions.Add(mode);
             var restart = new Button(Restart) { text = "Перезапустить" };
             restart.AddToClassList("range-restart");
-            header.Add(restart);
+            actions.Add(restart);
 
             var content = AddElement(root, "range-content");
             var field = AddElement(content, "range-field");
@@ -103,6 +131,7 @@ namespace FleetProtocol.Range
             elapsed = AddMetric(report, "Время прогона");
             impacts = AddMetric(report, "Попадания");
             collisions = AddMetric(report, "Столкновения");
+            ownStatus = AddLabel(report, "range-muted", "");
             AddLabel(report, "range-log-title", "Журнал контактов");
             contactLog = new ScrollView();
             contactLog.AddToClassList("range-log");
@@ -116,19 +145,25 @@ namespace FleetProtocol.Range
 
         private void Restart()
         {
-            scenario = new RangeScenario();
+            if (combat)
+                skirmish = new SkirmishScenario();
+            else
+                scenario = new RangeScenario();
+            title.text = combat ? "Тактический бой" : "Испытательный полигон";
+            mode.text = combat ? "Полигон P0" : "Бой P1";
             accumulator = 0;
             impactCount = 0;
             collisionCount = 0;
             contactLog.Clear();
             contactLog.Add(emptyLog);
-            plot.Reset(scenario.Battle);
+            plot.Reset(Battle);
+            UpdateObservation();
             Refresh();
         }
 
         private void Refresh()
         {
-            int tick = scenario.Battle.Tick;
+            int tick = Battle.Tick;
             elapsed.text =
                 (tick / (double)BattleSimulation.TicksPerSecond).ToString(
                     "F2",
@@ -136,8 +171,55 @@ namespace FleetProtocol.Range
                 ) + " с";
             impacts.text = impactCount.ToString(CultureInfo.InvariantCulture);
             collisions.text = collisionCount.ToString(CultureInfo.InvariantCulture);
-            status.text = tick < RangeTicks ? "Прогон идёт" : "Прогон завершён";
+            status.text =
+                combat
+                    ? skirmish.Outcome switch
+                    {
+                        BattleOutcome.BlueVictory => "Победа синего флота",
+                        BattleOutcome.AmberVictory => "Победа янтарного флота",
+                        BattleOutcome.MutualLoss => "Оба флота покинули бой",
+                        _ => "Бой идёт",
+                    }
+                : Running ? "Прогон идёт"
+                : "Прогон завершён";
+            ownStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
+            if (combat)
+            {
+                ownStatus.text =
+                    observation.OwnShips.Count == 0
+                        ? "Свои корабли покинули бой"
+                        : string.Join(
+                            "\n",
+                            observation.OwnShips.Select(ship =>
+                                $"{ship.Id:D2}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
+                            )
+                        );
+            }
             plot.MarkDirtyRepaint();
+        }
+
+        private void UpdateObservation()
+        {
+            observation = combat
+                ? CombatObservation.ForFlagship(Battle, SkirmishScenario.Blue, 1)
+                : null;
+            plot.Observation = observation;
+        }
+
+        private bool IsObservable(BattleContact contact)
+        {
+            return skirmish.IsBlueShip(contact.TargetId)
+                || (
+                    contact.Kind == ContactKind.ShipCollision
+                    && skirmish.IsBlueShip(contact.SourceId)
+                )
+                || (
+                    observation.Observer != null
+                    && System.Numerics.Vector2.DistanceSquared(
+                        observation.Observer.Motion.Position,
+                        contact.Position
+                    ) <= 144
+                );
         }
 
         private void RegisterContact(BattleContact contact)
@@ -151,14 +233,14 @@ namespace FleetProtocol.Range
             emptyLog.RemoveFromHierarchy();
             var entry = AddElement(contactLog, "range-log-entry");
             float elapsedSeconds =
-                (scenario.Battle.Tick - 1) * BattleSimulation.StepSeconds + contact.TimeInTick;
+                (Battle.Tick - 1) * BattleSimulation.StepSeconds + contact.TimeInTick;
             string time = elapsedSeconds.ToString("F2", CultureInfo.InvariantCulture);
             string kind = isImpact ? "Попадание" : "Столкновение";
             AddLabel(entry, "range-log-time", time + " с");
             AddLabel(
                 entry,
                 "range-log-detail",
-                $"{kind}  {contact.SourceId:D2} → {contact.TargetId:D2}"
+                combat ? kind : $"{kind}  {contact.SourceId:D2} → {contact.TargetId:D2}"
             );
             string energy = contact.Energy.ToString("F1", CultureInfo.InvariantCulture);
             AddLabel(entry, "range-muted", "Энергия контакта · " + energy);
