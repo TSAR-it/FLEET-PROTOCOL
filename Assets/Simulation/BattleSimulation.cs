@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace FleetProtocol.Simulation
+{
+    public sealed class BattleSimulation
+    {
+        public const int TicksPerSecond = 30;
+        public const float StepSeconds = 1f / TicksPerSecond;
+
+        private readonly List<ShipBody> ships = new List<ShipBody>();
+        private readonly List<Projectile> projectiles = new List<Projectile>();
+        private readonly List<BattleContact> contacts = new List<BattleContact>();
+        private readonly float restitution;
+        private int nextProjectileId = 1;
+
+        public BattleSimulation(float restitution = 0.65f)
+        {
+            if (!(restitution >= 0 && restitution <= 1))
+                throw new ArgumentOutOfRangeException(nameof(restitution));
+
+            this.restitution = restitution;
+            Ships = ships.AsReadOnly();
+            Projectiles = projectiles.AsReadOnly();
+            Contacts = contacts.AsReadOnly();
+        }
+
+        public int Tick { get; private set; }
+        public IReadOnlyList<ShipBody> Ships { get; }
+        public IReadOnlyList<Projectile> Projectiles { get; }
+        public IReadOnlyList<BattleContact> Contacts { get; }
+
+        public ShipBody AddShip(
+            int id,
+            int fleet,
+            float radius,
+            float mass,
+            float speedLimit,
+            MotionState motion
+        )
+        {
+            if (id <= 0 || ships.Any(ship => ship.Id == id))
+                throw new ArgumentException("Ship IDs must be positive and unique.", nameof(id));
+
+            RequirePositive(radius, nameof(radius));
+            RequirePositive(mass, nameof(mass));
+            RequirePositive(speedLimit, nameof(speedLimit));
+            RequireFinite(motion.Position, nameof(motion));
+            RequireFinite(motion.Velocity, nameof(motion));
+            if (!float.IsFinite(motion.Heading) || !float.IsFinite(motion.AngularVelocity))
+                throw new ArgumentOutOfRangeException(nameof(motion));
+
+            var body = new ShipBody(id, fleet, radius, mass, speedLimit, motion);
+            ships.Add(body);
+            ships.Sort((first, second) => first.Id.CompareTo(second.Id));
+            return body;
+        }
+
+        public void SetThrust(ShipBody ship, Vector2 acceleration, float angularAcceleration = 0)
+        {
+            RequireShip(ship);
+            RequireFinite(acceleration, nameof(acceleration));
+            if (!float.IsFinite(angularAcceleration))
+                throw new ArgumentOutOfRangeException(nameof(angularAcceleration));
+
+            ship.Thrust = acceleration;
+            ship.AngularThrust = angularAcceleration;
+        }
+
+        public Projectile Launch(
+            ShipBody source,
+            Vector2 muzzleVelocity,
+            float radius,
+            float mass,
+            int lifetimeTicks
+        )
+        {
+            RequireShip(source);
+            RequireFinite(muzzleVelocity, nameof(muzzleVelocity));
+            RequirePositive(muzzleVelocity.Length(), nameof(muzzleVelocity));
+            RequirePositive(radius, nameof(radius));
+            RequirePositive(mass, nameof(mass));
+            if (lifetimeTicks <= 0)
+                throw new ArgumentOutOfRangeException(nameof(lifetimeTicks));
+
+            Vector2 start =
+                source.Motion.Position
+                + Vector2.Normalize(muzzleVelocity) * (source.Radius + radius);
+            var shot = new Projectile(
+                nextProjectileId,
+                source.Id,
+                start,
+                source.Motion.Velocity + muzzleVelocity,
+                radius,
+                mass,
+                checked(Tick + lifetimeTicks)
+            );
+            projectiles.Add(shot);
+            nextProjectileId++;
+            return shot;
+        }
+
+        public void Step()
+        {
+            contacts.Clear();
+            foreach (ShipBody ship in ships)
+                ship.Motion = ship.Motion.Accelerate(
+                    ship.Thrust,
+                    ship.AngularThrust,
+                    ship.SpeedLimit,
+                    StepSeconds
+                );
+
+            float remaining = StepSeconds;
+            int iterations = 0;
+            int contactLimit = Math.Max(64, ships.Count * ships.Count * 4 + projectiles.Count);
+            while (FindContact(remaining, out Candidate contact))
+            {
+                if (++iterations > contactLimit)
+                    throw new InvalidOperationException(
+                        "The contact solver did not converge within this tick."
+                    );
+
+                Advance(contact.Time);
+                remaining -= contact.Time;
+                float timeInTick = StepSeconds - remaining;
+
+                if (contact.Projectile == null)
+                    ResolveCollision(contact.FirstShip, contact.Target, timeInTick);
+                else
+                    ResolveImpact(contact.Projectile, contact.Target, timeInTick);
+            }
+
+            Advance(remaining);
+            Tick++;
+            projectiles.RemoveAll(projectile => projectile.ExpiresAt <= Tick);
+        }
+
+        private bool FindContact(float remaining, out Candidate contact)
+        {
+            contact = default;
+            float earliest = float.PositiveInfinity;
+
+            // Ship pairs precede projectile impacts at exact ties. Both collections use stable ID order.
+            for (int i = 0; i < ships.Count; i++)
+            for (int j = i + 1; j < ships.Count; j++)
+            {
+                ShipBody first = ships[i];
+                ShipBody second = ships[j];
+                if (
+                    SweptCircle.TryContact(
+                        first.Motion.Position - second.Motion.Position,
+                        first.Motion.Velocity - second.Motion.Velocity,
+                        first.Radius + second.Radius,
+                        remaining,
+                        out float time
+                    )
+                    && time < earliest
+                )
+                {
+                    earliest = time;
+                    contact = new Candidate(first, second, null, time);
+                }
+            }
+
+            foreach (Projectile projectile in projectiles)
+            foreach (ShipBody ship in ships)
+            {
+                if (
+                    ship.Id != projectile.SourceId
+                    && SweptCircle.TryContact(
+                        projectile.Position - ship.Motion.Position,
+                        projectile.Velocity - ship.Motion.Velocity,
+                        projectile.Radius + ship.Radius,
+                        remaining,
+                        out float time
+                    )
+                    && time < earliest
+                )
+                {
+                    earliest = time;
+                    contact = new Candidate(null, ship, projectile, time);
+                }
+            }
+
+            return contact.Target != null;
+        }
+
+        private void Advance(float time)
+        {
+            foreach (ShipBody ship in ships)
+                ship.Motion = ship.Motion.Advance(time);
+            foreach (Projectile projectile in projectiles)
+                projectile.Position += projectile.Velocity * time;
+        }
+
+        private void ResolveCollision(ShipBody first, ShipBody second, float time)
+        {
+            Vector2 firstVelocity = first.Motion.Velocity;
+            Vector2 secondVelocity = second.Motion.Velocity;
+            Vector2 offset = first.Motion.Position - second.Motion.Position;
+            float distance = offset.Length();
+            Vector2 relativeVelocity = firstVelocity - secondVelocity;
+            Vector2 normal = distance > 0 ? offset / distance : Vector2.UnitX;
+            if (distance == 0 && relativeVelocity != Vector2.Zero)
+                normal = -Vector2.Normalize(relativeVelocity);
+
+            Vector2 contactPoint = second.Motion.Position + normal * second.Radius;
+            float lost = CollisionImpulse.Resolve(
+                ref firstVelocity,
+                first.Mass,
+                ref secondVelocity,
+                second.Mass,
+                normal,
+                restitution
+            );
+            // Separate by a small contact slop to avoid resolving roundoff overlap at the same time.
+            float separation = MathF.Max(0, first.Radius + second.Radius + 0.0001f - distance);
+            float firstShare = second.Mass / (first.Mass + second.Mass);
+            first.Motion = first.Motion.WithTranslation(
+                first.Motion.Position + normal * (separation * firstShare),
+                firstVelocity
+            );
+            second.Motion = second.Motion.WithTranslation(
+                second.Motion.Position - normal * (separation * (1 - firstShare)),
+                secondVelocity
+            );
+            contacts.Add(
+                new BattleContact(
+                    ContactKind.ShipCollision,
+                    first.Id,
+                    second.Id,
+                    time,
+                    contactPoint,
+                    lost
+                )
+            );
+        }
+
+        private void ResolveImpact(Projectile projectile, ShipBody ship, float time)
+        {
+            Vector2 relativeVelocity = projectile.Velocity - ship.Motion.Velocity;
+            float reducedMass = projectile.Mass / (1 + projectile.Mass / ship.Mass);
+            float energy = 0.5f * reducedMass * relativeVelocity.LengthSquared();
+            contacts.Add(
+                new BattleContact(
+                    ContactKind.ProjectileImpact,
+                    projectile.SourceId,
+                    ship.Id,
+                    time,
+                    projectile.Position,
+                    energy
+                )
+            );
+            projectiles.Remove(projectile);
+        }
+
+        private void RequireShip(ShipBody ship)
+        {
+            if (!ships.Contains(ship))
+                throw new ArgumentException("Ship is outside this simulation.", nameof(ship));
+        }
+
+        private static void RequireFinite(Vector2 value, string name)
+        {
+            if (!float.IsFinite(value.X) || !float.IsFinite(value.Y))
+                throw new ArgumentOutOfRangeException(name);
+        }
+
+        private static void RequirePositive(float value, string name)
+        {
+            if (!(value > 0) || !float.IsFinite(value))
+                throw new ArgumentOutOfRangeException(name);
+        }
+
+        private readonly struct Candidate
+        {
+            public Candidate(ShipBody firstShip, ShipBody target, Projectile projectile, float time)
+            {
+                FirstShip = firstShip;
+                Target = target;
+                Projectile = projectile;
+                Time = time;
+            }
+
+            public ShipBody FirstShip { get; }
+            public ShipBody Target { get; }
+            public Projectile Projectile { get; }
+            public float Time { get; }
+        }
+    }
+}

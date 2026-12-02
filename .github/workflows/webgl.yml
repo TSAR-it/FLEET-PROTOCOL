@@ -3,7 +3,7 @@ name: WebGL
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, draft]
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,10 @@ jobs:
       - name: Check C# formatting
         run: |
           dotnet tool restore
-          dotnet csharpier check Assets Packages
+          dotnet csharpier check Assets Packages Simulation
+
+      - name: Test the headless simulation
+        run: dotnet test Simulation/FleetProtocol.Simulation.Tests --configuration Release
 
       - name: Lint GitHub Actions workflows
         shell: bash
