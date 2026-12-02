@@ -1,0 +1,188 @@
+.range-root {
+    flex-grow: 1;
+    background-color: #08111e;
+    color: #e8f2ff;
+    padding: 22px 26px 26px;
+    font-size: 15px;
+}
+
+.range-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 20px;
+}
+
+.range-brand {
+    color: #87c9e6;
+    font-size: 13px;
+    letter-spacing: 3px;
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+}
+
+.range-title {
+    font-size: 32px;
+    -unity-font-style: bold;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.range-restart {
+    color: #061423;
+    background-color: #77d7fe;
+    padding: 8px 14px;
+    border-width: 0;
+    border-radius: 6px;
+    font-size: 15px;
+    -unity-font-style: bold;
+}
+
+.range-restart:hover {
+    background-color: #b6ecff;
+}
+
+.range-restart:active {
+    background-color: #55b4da;
+}
+
+.range-content {
+    flex-grow: 1;
+    flex-direction: row;
+    min-height: 0;
+}
+
+.range-field,
+.range-report {
+    background-color: #101e2f;
+    border-width: 1px;
+    border-color: #294056;
+    border-radius: 9px;
+}
+
+.range-field {
+    flex-grow: 1;
+    min-width: 0;
+    padding: 11px;
+}
+
+.range-field-header,
+.range-field-footer,
+.range-legend,
+.range-metric {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.range-field-header,
+.range-field-footer {
+    min-height: 34px;
+    padding: 0 5px;
+}
+
+.range-section-title,
+.range-log-title {
+    color: #edf5ff;
+    -unity-font-style: bold;
+    font-size: 17px;
+}
+
+.range-legend {
+    font-size: 13px;
+}
+
+.range-blue {
+    color: #62d4ff;
+    margin-right: 13px;
+}
+
+.range-amber {
+    color: #ffb56b;
+}
+
+.range-plot {
+    flex-grow: 1;
+    min-height: 110px;
+    margin: 4px 0;
+    background-color: #0a1626;
+    overflow: hidden;
+    border-radius: 5px;
+}
+
+.range-status {
+    color: #91dabb;
+}
+
+.range-report {
+    width: 265px;
+    flex-shrink: 0;
+    margin-left: 14px;
+    padding: 15px 13px;
+}
+
+.range-metric {
+    min-height: 40px;
+    border-bottom-width: 1px;
+    border-bottom-color: #294056;
+}
+
+.range-metric-value {
+    color: #edf5ff;
+    font-size: 19px;
+    -unity-font-style: bold;
+}
+
+.range-muted {
+    color: #a4b9d1;
+    font-size: 13px;
+}
+
+.range-log-title {
+    margin-top: 16px;
+    margin-bottom: 7px;
+}
+
+.range-log {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.range-log-entry {
+    padding: 7px 8px;
+    margin-bottom: 6px;
+    border-radius: 5px;
+    background-color: #172a3f;
+}
+
+.range-log-time {
+    color: #87c9e6;
+    font-size: 12px;
+}
+
+.range-log-detail {
+    color: #edf5ff;
+    -unity-font-style: bold;
+}
+
+.range-compact {
+    padding: 10px 12px;
+}
+
+.range-compact .range-header {
+    margin-bottom: 8px;
+}
+
+.range-compact .range-title {
+    font-size: 20px;
+}
+
+.range-compact .range-report {
+    width: 200px;
+    margin-left: 7px;
+    padding: 7px;
+}
+
+.range-compact .range-field-header {
+    flex-wrap: wrap;
+}

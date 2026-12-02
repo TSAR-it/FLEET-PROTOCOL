@@ -4,9 +4,38 @@ Unity 2D project. Open the repository root in Unity Hub with the editor version
 recorded in `ProjectSettings/ProjectVersion.txt` and install the Web Build Support
 module for that version.
 
+## P0 flight range
+
+Open `Assets/Scenes/Range.unity` in Unity and press Play. The range runs a fixed
+eight-second scenario with two fleets, physical projectiles, and a contact log.
+Use the restart button to repeat the run.
+
+The same scenario runs without Unity from the repository root.
+
+```sh
+dotnet build Simulation/FleetProtocol.Simulation --configuration Release
+dotnet test Simulation/FleetProtocol.Simulation.Tests --configuration Release
+dotnet run --project Simulation/FleetProtocol.Range -- 240
+```
+
+The prototype follows GDD 1.0 sections 16, 18, and 43–46. The simulation owns its
+30 Hz clock. It applies thrust, sweeps circles through the tick, resolves contacts
+in time order, and integrates the remaining time. Exact ties use stable IDs,
+with ship collisions before projectile contacts. Positions, masses, and energy
+use normalized game units. Heading is measured in radians. A repeat on the same
+build uses the same inputs and produces the same event sequence.
+
+The range uses authored observations to exercise interception and records
+contact energy as telemetry. Damage, armor, fog of war, and victory conditions
+belong to the next combat slice. FPGraph and the galaxy campaign follow the
+GDD milestones.
+
 ## Project layout
 
 - `Assets/Scenes/` holds game scenes.
+- `Assets/Simulation/` holds the Unity-independent simulation source.
+- `Assets/Range/` holds the Unity presentation of the P0 scenario.
+- `Simulation/` holds the standalone .NET build, runner, and tests.
 - `Assets/Settings/` holds shared input and rendering configuration.
 - `Assets/Editor/Build/` holds the WebGL build entry point.
 - `Packages/` and `ProjectSettings/` hold the Unity dependency and project configuration.
@@ -23,8 +52,8 @@ With the .NET 10 SDK installed, run these from the repository root.
 
 ```sh
 dotnet tool restore
-dotnet csharpier format Assets Packages
-dotnet csharpier check Assets Packages
+dotnet csharpier format Assets Packages Simulation
+dotnet csharpier check Assets Packages Simulation
 actionlint
 ```
 
@@ -33,7 +62,8 @@ CSharpier formats Unity C# sources, actionlint checks GitHub Actions, and Unity'
 
 ## WebGL
 
-Pull requests run the code checks. Pushes to `main` and manual runs on `main`
+Pull requests and pushes to `draft` run the code checks and headless simulation tests.
+Pushes to `main` and manual runs on `main`
 also build the enabled Unity scenes, upload the `FleetProtocol-WebGL` artifact,
 and deploy the same build to GitHub Pages after the checks pass.
 
