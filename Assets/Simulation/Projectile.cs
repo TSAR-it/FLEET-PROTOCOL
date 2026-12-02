@@ -7,6 +7,7 @@ namespace FleetProtocol.Simulation
         internal Projectile(
             int id,
             int sourceId,
+            int sourceFleet,
             Vector2 position,
             Vector2 velocity,
             float radius,
@@ -16,6 +17,7 @@ namespace FleetProtocol.Simulation
         {
             Id = id;
             SourceId = sourceId;
+            SourceFleet = sourceFleet;
             Position = position;
             Velocity = velocity;
             Radius = radius;
@@ -25,8 +27,10 @@ namespace FleetProtocol.Simulation
 
         public int Id { get; }
         public int SourceId { get; }
+        public int SourceFleet { get; }
         public Vector2 Position { get; internal set; }
-        public Vector2 Velocity { get; }
+        public Vector2 Velocity { get; internal set; }
+        internal bool CanHitSource { get; set; }
         public float Radius { get; }
         public float Mass { get; }
         internal int ExpiresAt { get; }

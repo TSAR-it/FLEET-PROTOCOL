@@ -1,10 +1,26 @@
 using System;
 using FleetProtocol.Simulation;
 
+if (args is ["--skirmish"])
+{
+    var skirmish = new SkirmishScenario();
+    // Bound the diagnostic command, not the battle rules.
+    for (int tick = 0; tick < 5400 && skirmish.Outcome == BattleOutcome.InProgress; tick++)
+        skirmish.Step();
+    Console.WriteLine(
+        $"P1: {skirmish.Outcome}, tick {skirmish.Battle.Tick}, evacuated {skirmish.EvacuatedCount}"
+    );
+    foreach (var ship in skirmish.Battle.Ships)
+        Console.WriteLine(
+            $"Ship {ship.Id}: {ship.Systems.Hull:F1} hull, {ship.Systems.Rounds} rounds, position {ship.Motion.Position}"
+        );
+    return skirmish.Outcome == BattleOutcome.InProgress ? 1 : 0;
+}
+
 int ticks = 240;
 if (args.Length != 0 && (args.Length != 1 || !int.TryParse(args[0], out ticks) || ticks < 0))
 {
-    Console.Error.WriteLine("Usage: FleetProtocol.Range [non-negative tick count]");
+    Console.Error.WriteLine("Usage: FleetProtocol.Range [non-negative tick count | --skirmish]");
     return 2;
 }
 

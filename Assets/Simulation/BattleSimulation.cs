@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 
 namespace FleetProtocol.Simulation
@@ -10,6 +9,7 @@ namespace FleetProtocol.Simulation
         public const int TicksPerSecond = 30;
         public const float StepSeconds = 1f / TicksPerSecond;
 
+        private readonly HashSet<int> shipIds = new HashSet<int>();
         private readonly List<ShipBody> ships = new List<ShipBody>();
         private readonly List<Projectile> projectiles = new List<Projectile>();
         private readonly List<BattleContact> contacts = new List<BattleContact>();
@@ -38,10 +38,11 @@ namespace FleetProtocol.Simulation
             float radius,
             float mass,
             float speedLimit,
-            MotionState motion
+            MotionState motion,
+            ShipSystems systems = null
         )
         {
-            if (id <= 0 || ships.Any(ship => ship.Id == id))
+            if (id <= 0 || shipIds.Contains(id))
                 throw new ArgumentException("Ship IDs must be positive and unique.", nameof(id));
 
             RequirePositive(radius, nameof(radius));
@@ -53,9 +54,16 @@ namespace FleetProtocol.Simulation
                 throw new ArgumentOutOfRangeException(nameof(motion));
 
             var body = new ShipBody(id, fleet, radius, mass, speedLimit, motion);
+            body.Systems = systems;
+            shipIds.Add(id);
             ships.Add(body);
             ships.Sort((first, second) => first.Id.CompareTo(second.Id));
             return body;
+        }
+
+        internal void RemoveShip(ShipBody ship)
+        {
+            ships.Remove(ship);
         }
 
         public void SetThrust(ShipBody ship, Vector2 acceleration, float angularAcceleration = 0)
@@ -91,6 +99,7 @@ namespace FleetProtocol.Simulation
             var shot = new Projectile(
                 nextProjectileId,
                 source.Id,
+                source.Fleet,
                 start,
                 source.Motion.Velocity + muzzleVelocity,
                 radius,
@@ -169,7 +178,7 @@ namespace FleetProtocol.Simulation
             foreach (ShipBody ship in ships)
             {
                 if (
-                    ship.Id != projectile.SourceId
+                    (ship.Id != projectile.SourceId || projectile.CanHitSource)
                     && SweptCircle.TryContact(
                         projectile.Position - ship.Motion.Position,
                         projectile.Velocity - ship.Motion.Velocity,
@@ -227,6 +236,8 @@ namespace FleetProtocol.Simulation
                 second.Motion.Position - normal * (separation * (1 - firstShare)),
                 secondVelocity
             );
+            ApplyDamage(first, -normal, lost * 0.004f);
+            ApplyDamage(second, normal, lost * 0.004f);
             contacts.Add(
                 new BattleContact(
                     ContactKind.ShipCollision,
@@ -244,6 +255,29 @@ namespace FleetProtocol.Simulation
             Vector2 relativeVelocity = projectile.Velocity - ship.Motion.Velocity;
             float reducedMass = projectile.Mass / (1 + projectile.Mass / ship.Mass);
             float energy = 0.5f * reducedMass * relativeVelocity.LengthSquared();
+            Vector2 outward = projectile.Position - ship.Motion.Position;
+            if (outward.LengthSquared() == 0)
+                outward = -relativeVelocity;
+            bool ricochet = false;
+            if (outward.LengthSquared() > 0 && relativeVelocity.LengthSquared() > 0)
+            {
+                float alignment = Vector2.Dot(
+                    Vector2.Normalize(outward),
+                    -Vector2.Normalize(relativeVelocity)
+                );
+                if (ship.Systems != null && alignment >= 0 && alignment < 0.18f)
+                {
+                    Vector2 normal = Vector2.Normalize(outward);
+                    projectile.Velocity =
+                        ship.Motion.Velocity + Vector2.Reflect(relativeVelocity, normal) * 0.6f;
+                    projectile.Position =
+                        ship.Motion.Position + normal * (ship.Radius + projectile.Radius + 0.0001f);
+                    projectile.CanHitSource = true;
+                    ricochet = true;
+                }
+                else
+                    ApplyDamage(ship, outward, energy * 0.04f);
+            }
             contacts.Add(
                 new BattleContact(
                     ContactKind.ProjectileImpact,
@@ -254,7 +288,17 @@ namespace FleetProtocol.Simulation
                     energy
                 )
             );
-            projectiles.Remove(projectile);
+            if (!ricochet)
+                projectiles.Remove(projectile);
+        }
+
+        private void ApplyDamage(ShipBody ship, Vector2 outward, float damage)
+        {
+            if (ship.Systems == null || damage <= 0)
+                return;
+            ship.Systems.Damage(ShipSystems.LocateArmor(ship.Motion.Heading, outward), damage);
+            if (ship.Systems.Destroyed)
+                RemoveShip(ship);
         }
 
         private void RequireShip(ShipBody ship)
