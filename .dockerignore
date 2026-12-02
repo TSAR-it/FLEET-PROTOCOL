@@ -1,0 +1,13 @@
+**
+!Assets/
+!Assets/Default.ruleset
+!Assets/Simulation/
+!Assets/Simulation/**/*.cs
+!Simulation/
+!Simulation/FleetProtocol.Simulation/
+!Simulation/FleetProtocol.Simulation/*.csproj
+!Backend/
+!Backend/FleetProtocol.Api/
+!Backend/FleetProtocol.Api/*.cs
+!Backend/FleetProtocol.Api/*.csproj
+!Backend/FleetProtocol.Api/*.sql

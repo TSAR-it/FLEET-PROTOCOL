@@ -117,3 +117,11 @@ InitTestScene*.unity*
 !/Simulation/**/*.csproj
 /Simulation/**/bin/
 /Simulation/**/obj/
+
+# Runtime configuration and standalone backend
+.env
+.env.*
+!.env.example
+!/Backend/**/*.csproj
+/Backend/**/bin/
+/Backend/**/obj/
