@@ -7,7 +7,7 @@ and contact, independently of future simulation releases.
 ## Run locally
 
 Copy the root `.env.example` to `.env`, set a random API token and database
-password with `openssl rand -hex 32`, and set the file mode to `0600`. Keep the
+passwords with a separate `openssl rand -hex 32` value for each, and set the file mode to `0600`. Keep the
 file outside release archives. Run from the repository root.
 
 ```sh
@@ -16,6 +16,8 @@ curl -fsS http://127.0.0.1:8086/health/ready
 ```
 
 Compose binds the API to loopback. PostgreSQL uses only the project network.
+The bootstrap password stays in the database container and the API connects
+as the non-superuser owner of the Fleet database.
 Use an SSH tunnel to reach the remote loopback port. A normal stop or restart
 preserves the database volume. Back up PostgreSQL before a schema upgrade.
 Readiness returns HTTP 503 when the database or schema is unavailable.

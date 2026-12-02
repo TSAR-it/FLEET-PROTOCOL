@@ -65,11 +65,17 @@ jobs:
           FLEET_API_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$FLEET_API_TOKEN"
           db_password="$(openssl rand -hex 32)"
+          admin_password="$(openssl rand -hex 32)"
           echo "::add-mask::$db_password"
-          printf 'POSTGRES_PASSWORD=%s\nFLEET_API_TOKEN=%s\n' "$db_password" "$FLEET_API_TOKEN" > .env
+          echo "::add-mask::$admin_password"
+          printf 'POSTGRES_PASSWORD=%s\nPOSTGRES_ADMIN_PASSWORD=%s\nFLEET_API_TOKEN=%s\n' \
+            "$db_password" "$admin_password" "$FLEET_API_TOKEN" > .env
           docker compose config --quiet
           docker compose up -d --build
           python3 Backend/smoke.py create "$RUNNER_TEMP/range.json"
+          role="$(docker compose exec -T db psql -U fleet_bootstrap -d fleet -tAc \
+            "SELECT NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole FROM pg_roles WHERE rolname = 'fleet'")"
+          test "$role" = t
           docker compose restart api
           python3 Backend/smoke.py verify "$RUNNER_TEMP/range.json"
           docker compose stop db
