@@ -1,0 +1,10 @@
+[Unit]
+Description=Check public releases for new Fleet Protocol WebGL builds
+
+[Timer]
+OnStartupSec=1min
+OnUnitInactiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

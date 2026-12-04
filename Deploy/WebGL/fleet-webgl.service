@@ -1,0 +1,12 @@
+[Unit]
+Description=Fleet Protocol WebGL
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/podman run --rm --replace --name fleet-webgl --memory=80m --publish=0.0.0.0:8090:8080 --volume=%h/webgl/public:/srv/webgl:ro --volume=%h/webgl/nginx.conf:/etc/nginx/nginx.conf:ro docker.io/library/nginx:alpine
+ExecStop=/usr/bin/podman stop -t 10 fleet-webgl
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
