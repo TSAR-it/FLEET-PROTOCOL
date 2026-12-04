@@ -61,6 +61,7 @@ namespace FleetProtocol.Simulation
     public sealed class ModuleOption
     {
         public string id = "";
+        public string name = "";
         public string rank = "";
         public string kind = "";
         public string placement = "";
