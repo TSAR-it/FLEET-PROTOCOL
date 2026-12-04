@@ -17,8 +17,8 @@ namespace FleetProtocol.Range
         private static readonly Color Destruction = new Color32(255, 103, 83, 255);
         private readonly List<(SimulationVector Position, bool Destroyed, float Time)> exits =
             new List<(SimulationVector, bool, float)>();
-        private readonly List<(BattleContact Contact, int Tick)> recent =
-            new List<(BattleContact, int)>();
+        private readonly List<(BattleContact Contact, float Time)> recent =
+            new List<(BattleContact, float)>();
         private BattleSimulation battle;
         private readonly TacticalArt art = new TacticalArt();
 
@@ -37,18 +37,22 @@ namespace FleetProtocol.Range
         public void Reset(BattleSimulation simulation)
         {
             battle = simulation;
+            ClearEffects();
+            Observation = null;
+        }
+
+        public void ClearEffects()
+        {
             recent.Clear();
             exits.Clear();
-            Observation = null;
         }
 
         public void ShowContact(BattleContact contact)
         {
-            recent.RemoveAll(mark => battle.Tick - mark.Tick >= 24);
-            recent.Add((contact, battle.Tick));
+            recent.Add((contact, Time.unscaledTime));
         }
 
-        public bool AnimatingExits => exits.Count > 0;
+        public bool AnimatingEffects => exits.Count > 0 || recent.Count > 0;
 
         public void ShowExit(SimulationVector position, bool destroyed)
         {
@@ -60,6 +64,7 @@ namespace FleetProtocol.Range
             if (battle == null || contentRect.width < 1 || contentRect.height < 1)
                 return;
 
+            bool combatEffects = Observation != null;
             Painter2D painter = context.painter2D;
             Vector2 center = contentRect.center;
             float scale = Mathf.Min(contentRect.width / 112f, contentRect.height / 66f);
@@ -97,21 +102,18 @@ namespace FleetProtocol.Range
                     Color uncertainty = Radar;
                     uncertainty.a = 0.42f;
                     Ring(painter, position, contact.Uncertainty * scale, uncertainty);
-                    painter.lineWidth = 1.6f;
-                    painter.strokeColor = Radar;
-                    painter.BeginPath();
-                    painter.MoveTo(position + Vector2.up * 5);
-                    painter.LineTo(position + Vector2.right * 5);
-                    painter.LineTo(position + Vector2.down * 5);
-                    painter.LineTo(position + Vector2.left * 5);
-                    painter.ClosePath();
-                    painter.Stroke();
+                    if (art.Radar != null)
+                        TacticalArt.DrawImage(context, art.Radar, position, 23, Vector2.down);
+                    else
+                        Ring(painter, position, 4, Radar);
                 }
                 foreach (ObservedWarp warp in Observation.Warp)
                 {
                     if (!warp.Departed)
                         Ring(painter, Project(warp.Position), 14 + warp.Charge * 10, Radar);
                 }
+                Color enemyColor =
+                    Observation.Observer?.Fleet == SkirmishScenario.Amber ? Blue : Amber;
                 foreach (VisibleShip enemy in Observation.Enemies)
                 {
                     Vector2 position = Project(enemy.Position);
@@ -126,7 +128,7 @@ namespace FleetProtocol.Range
                                 Vector2.up * -1
                             );
                         else
-                            Ring(painter, position, 5, Amber);
+                            Ring(painter, position, 5, enemyColor);
                     }
                     else if (
                         enemy.Level == VisualLevel.Detailed
@@ -140,18 +142,28 @@ namespace FleetProtocol.Range
                         )
                     )
                     {
-                        Ring(painter, position, Mathf.Max(11, enemy.Radius * scale * 1.2f), Amber);
+                        Ring(
+                            painter,
+                            position,
+                            Mathf.Max(11, enemy.Radius * scale * 1.2f),
+                            enemyColor
+                        );
                     }
                     else
                     {
-                        Ring(painter, position, Mathf.Max(11, enemy.Radius * scale * 1.2f), Amber);
+                        Ring(
+                            painter,
+                            position,
+                            Mathf.Max(11, enemy.Radius * scale * 1.2f),
+                            enemyColor
+                        );
                         DrawShip(
                             painter,
                             position,
                             SimulationVector.Zero,
                             enemy.Heading,
                             enemy.Radius * 0.7f,
-                            Amber,
+                            enemyColor,
                             scale
                         );
                     }
@@ -212,13 +224,17 @@ namespace FleetProtocol.Range
             exits.RemoveAll(mark => time - mark.Time >= exitDuration);
             foreach (var mark in exits)
             {
-                float progress = (time - mark.Time) / exitDuration;
+                float age = time - mark.Time;
+                float progress = age / exitDuration;
                 Color color = mark.Destroyed ? Destruction : Radar;
                 color.a = 1 - progress;
                 Vector2 position = Project(mark.Position);
                 Ring(painter, position, 8 + progress * 35, color);
                 if (mark.Destroyed)
                 {
+                    var frame = art.DestructionAt(age);
+                    if (frame != null)
+                        TacticalArt.DrawImage(context, frame, position, 64, Vector2.down);
                     Line(
                         painter,
                         position - new Vector2(6, 6),
@@ -234,18 +250,23 @@ namespace FleetProtocol.Range
                 }
             }
 
+            const float contactDuration = 0.8f;
+            recent.RemoveAll(mark => time - mark.Time >= contactDuration);
             foreach (var mark in recent)
             {
-                float progress = (battle.Tick - mark.Tick) / 24f;
-                if (progress >= 1)
-                    continue;
-
+                float age = time - mark.Time;
+                float progress = age / contactDuration;
                 Color flash = mark.Contact.Kind == ContactKind.ShipCollision ? Amber : Shot;
                 flash.a = 1 - progress;
                 painter.strokeColor = flash;
                 painter.BeginPath();
-                painter.Arc(Project(mark.Contact.Position), 6 + progress * 21, 0, 360);
+                Vector2 position = Project(mark.Contact.Position);
+                painter.Arc(position, 6 + progress * 21, 0, 360);
                 painter.Stroke();
+                var frame =
+                    mark.Contact.Kind == ContactKind.ProjectileImpact ? art.ImpactAt(age) : null;
+                if (combatEffects && frame != null)
+                    TacticalArt.DrawImage(context, frame, position, 34, Vector2.down);
             }
         }
 

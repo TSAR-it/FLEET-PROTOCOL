@@ -9,6 +9,10 @@ namespace FleetProtocol.Range
     {
         private const string ResourcePath = "TacticalArt/";
         private static readonly ushort[] QuadIndices = { 0, 1, 2, 2, 3, 0 };
+        private static readonly int[] DestructionTiming = { 36, 91, 171, 311 };
+        private static readonly int[] ImpactTiming = { 24, 48, 80, 120, 172, 240 };
+        private readonly Texture2D[] destruction;
+        private readonly Texture2D[] impact;
         private readonly Dictionary<int, Hull> hulls = new Dictionary<int, Hull>();
 
         public TacticalArt()
@@ -26,10 +30,40 @@ namespace FleetProtocol.Range
                 }
             }
 
-            Bearing = Resources.Load<Sprite>(ResourcePath + "contact_visual_1")?.texture;
+            Bearing = Image("battle_contact_unknown");
+            Radar = Image("battle_radar");
+            destruction = LoadFrames("battle_destruction", DestructionTiming.Length);
+            impact = LoadFrames("battle_impact", ImpactTiming.Length);
         }
 
         public Texture2D Bearing { get; }
+        public Texture2D Radar { get; }
+
+        public Texture2D DestructionAt(float age) => FrameAt(destruction, DestructionTiming, age);
+
+        public Texture2D ImpactAt(float age) => FrameAt(impact, ImpactTiming, age);
+
+        private static Texture2D Image(string name) =>
+            Resources.Load<Sprite>(ResourcePath + name)?.texture;
+
+        private static Texture2D[] LoadFrames(string name, int count)
+        {
+            var frames = new Texture2D[count];
+            for (int i = 0; i < count; i++)
+                frames[i] = Image($"{name}_{i + 1}");
+            return frames;
+        }
+
+        private static Texture2D FrameAt(Texture2D[] frames, int[] endTimes, float age)
+        {
+            for (int i = 0; i < frames.Length; i++)
+            {
+                if (age * 1000 < endTimes[i])
+                    return frames[i];
+            }
+            return null;
+        }
+
         public FleetProtocol.Simulation.FlagshipRefit Refit { get; }
 
         public string NameOf(int shipId) =>

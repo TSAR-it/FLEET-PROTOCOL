@@ -59,8 +59,9 @@ API currently records P0. The P1 scenario runs locally in the game and runner.
 The telemetry panel lets the player switch observation to a ship with a
 two-way radio path to the flagship. Radar estimates include an uncertainty
 area and refresh once per second. The map and log show observed ship
-destruction and warp departures. When the flagship is lost, the battle
-continues under doctrine and the live observation feed ends.
+destruction and warp departures. After flagship destruction the battle continues under doctrine with a
+read-only global view. The player can see the available observations of any
+surviving ship from either side.
 
 ## Operation preparation
 

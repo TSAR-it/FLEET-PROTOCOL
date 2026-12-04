@@ -62,6 +62,7 @@ namespace FleetProtocol.Simulation
         public BattleSimulation Battle { get; }
         public IReadOnlyList<DoctrineTrace> Decisions { get; }
         public BattleOutcome Outcome { get; private set; }
+        public bool FlagshipDestroyed { get; private set; }
         public int EvacuatedCount => crews.Count(crew => crew.Evacuated);
 
         public bool IsBlueShip(int id) =>
@@ -69,15 +70,17 @@ namespace FleetProtocol.Simulation
 
         public static Vector2 WarpZone(int fleet) => new Vector2(fleet == Blue ? -52 : 52, 0);
 
-        public CombatObservation Observe(int requestedShipId) =>
-            CombatObservation.Create(
-                Battle,
-                Blue,
-                BlueFlagshipId,
-                requestedShipId,
-                sensors,
-                warpSignals
-            );
+        public CombatObservation Observe(int? requestedShipId) =>
+            FlagshipDestroyed
+                ? CombatObservation.Spectate(Battle, requestedShipId, sensors, warpSignals)
+                : CombatObservation.Create(
+                    Battle,
+                    Blue,
+                    BlueFlagshipId,
+                    requestedShipId,
+                    sensors,
+                    warpSignals
+                );
 
         public void Step()
         {
@@ -93,6 +96,7 @@ namespace FleetProtocol.Simulation
             }
 
             Battle.Step();
+            FlagshipDestroyed |= Battle.DestroyedShips.Any(ship => ship.Id == BlueFlagshipId);
 
             foreach (Combatant crew in crews)
             {

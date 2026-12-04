@@ -9,6 +9,7 @@ namespace FleetProtocol.Simulation
     {
         private CombatObservation(
             ShipBody observer,
+            bool spectating,
             ShipBody[] ownShips,
             ShipBody[] availableObservers,
             VisibleShip[] enemies,
@@ -19,6 +20,7 @@ namespace FleetProtocol.Simulation
         )
         {
             Observer = observer;
+            IsSpectating = spectating;
             OwnShips = ownShips;
             AvailableObservers = availableObservers;
             Enemies = enemies;
@@ -29,6 +31,8 @@ namespace FleetProtocol.Simulation
         }
 
         public ShipBody Observer { get; }
+        public bool IsSpectating { get; }
+        public bool IsGlobal => IsSpectating && Observer == null;
         public IReadOnlyList<ShipBody> OwnShips { get; }
         public IReadOnlyList<ShipBody> AvailableObservers { get; }
         public IReadOnlyList<VisibleShip> Enemies { get; }
@@ -47,7 +51,7 @@ namespace FleetProtocol.Simulation
             BattleSimulation battle,
             int fleet,
             int flagshipId,
-            int requestedId,
+            int? requestedId,
             CombatSensors sensors,
             IReadOnlyList<WarpSignal> warpSignals
         )
@@ -60,8 +64,36 @@ namespace FleetProtocol.Simulation
                 .Where(ship => outgoing.Contains(ship.Id) && incoming.Contains(ship.Id))
                 .ToArray();
             var observer = available.FirstOrDefault(ship => ship.Id == requestedId) ?? flagship;
+            return View(battle, observer, available, sensors, warpSignals, spectating: false);
+        }
+
+        internal static CombatObservation Spectate(
+            BattleSimulation battle,
+            int? requestedId,
+            CombatSensors sensors,
+            IReadOnlyList<WarpSignal> warpSignals
+        )
+        {
+            var available = battle.Ships.ToArray();
+            var observer = available.FirstOrDefault(ship => ship.Id == requestedId);
+            return View(battle, observer, available, sensors, warpSignals, spectating: true);
+        }
+
+        private static CombatObservation View(
+            BattleSimulation battle,
+            ShipBody observer,
+            ShipBody[] available,
+            CombatSensors sensors,
+            IReadOnlyList<WarpSignal> warpSignals,
+            bool spectating
+        )
+        {
+            bool global = spectating && observer == null;
+            var fleetShips = battle.Ships.Where(ship => ship.Fleet == observer?.Fleet).ToArray();
             var relays = CombatSensors.Reachable(fleetShips, observer, incoming: true);
-            var own = fleetShips.Where(ship => relays.Contains(ship.Id)).ToArray();
+            var own = global
+                ? available
+                : fleetShips.Where(ship => relays.Contains(ship.Id)).ToArray();
 
             var visible = new List<VisibleShip>();
             var identified = new HashSet<int>();
@@ -70,7 +102,7 @@ namespace FleetProtocol.Simulation
             {
                 foreach (var target in battle.Ships)
                 {
-                    if (target.Fleet == fleet)
+                    if (target.Fleet == observer.Fleet)
                         continue;
 
                     var level = VisualContacts.Level(observer, target);
@@ -90,48 +122,50 @@ namespace FleetProtocol.Simulation
                     else if (level == VisualLevel.Bearing)
                         visible.Add(new VisibleShip(null, BearingEstimate(target), 0, 0, level));
                 }
+            }
 
-                foreach (WarpSignal signal in warpSignals)
+            foreach (WarpSignal signal in warpSignals)
+            {
+                ShipBody ship = signal.Ship;
+                VisualLevel level =
+                    observer == null ? VisualLevel.Hidden : VisualContacts.Level(observer, ship);
+                bool identifiedShip =
+                    global || level >= VisualLevel.Identified || relays.Contains(ship.Id);
+                if (level >= VisualLevel.Bearing || identifiedShip)
                 {
-                    ShipBody ship = signal.Ship;
-                    VisualLevel level = VisualContacts.Level(observer, ship);
-                    bool friendly = ship.Fleet == fleet;
-                    bool identifiedShip =
-                        level >= VisualLevel.Identified || (friendly && relays.Contains(ship.Id));
-                    if (level >= VisualLevel.Bearing || identifiedShip)
-                        warp.Add(
-                            new ObservedWarp(
-                                identifiedShip ? ship.Id : (int?)null,
-                                identifiedShip ? ship.Motion.Position : BearingEstimate(ship),
-                                signal.ChargeTicks / (float)BattleSimulation.TicksPerSecond,
-                                signal.Departed
-                            )
-                        );
+                    if (signal.Departed && identifiedShip)
+                        identified.Add(ship.Id);
+                    warp.Add(
+                        new ObservedWarp(
+                            identifiedShip ? ship.Id : (int?)null,
+                            identifiedShip ? ship.Motion.Position : BearingEstimate(ship),
+                            signal.ChargeTicks / (float)BattleSimulation.TicksPerSecond,
+                            signal.Departed
+                        )
+                    );
                 }
             }
 
             var destructions = new List<ObservedDestruction>();
-            // A flagship can report a visible hit up to the tick it is lost.
-            var witness = observer
-                ?? battle.DestroyedShips.FirstOrDefault(ship =>
-                    ship.Fleet == fleet && ship.Id == flagshipId
-                );
-            if (witness != null)
+            foreach (ShipBody ship in battle.DestroyedShips)
             {
-                foreach (ShipBody ship in battle.DestroyedShips)
+                if (
+                    global
+                    || (
+                        observer != null
+                        && VisualContacts.Level(observer, ship) >= VisualLevel.Identified
+                    )
+                )
                 {
-                    VisualLevel level = VisualContacts.Level(witness, ship);
-                    if (level >= VisualLevel.Identified)
-                    {
-                        identified.Add(ship.Id);
-                        destructions.Add(new ObservedDestruction(ship.Id, ship.Motion.Position));
-                    }
+                    identified.Add(ship.Id);
+                    destructions.Add(new ObservedDestruction(ship.Id, ship.Motion.Position));
                 }
             }
 
             VisibleProjectile[] shots = battle
                 .Projectiles.Where(shot =>
-                    (shot.SourceFleet == fleet && relays.Contains(shot.SourceId))
+                    global
+                    || relays.Contains(shot.SourceId)
                     || (
                         observer != null
                         && Vector2.DistanceSquared(shot.Position, observer.Motion.Position) <= 144
@@ -139,9 +173,13 @@ namespace FleetProtocol.Simulation
                 )
                 .Select(shot => new VisibleProjectile(shot.Position, shot.Velocity))
                 .ToArray();
-            var radar = sensors?.Receive(own, identified) ?? Array.Empty<RadarContact>();
+            var radar =
+                observer != null && sensors != null
+                    ? sensors.Receive(own, identified)
+                    : Array.Empty<RadarContact>();
             return new CombatObservation(
                 observer,
+                spectating,
                 own,
                 available,
                 visible.ToArray(),

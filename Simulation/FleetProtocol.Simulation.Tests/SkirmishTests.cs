@@ -111,12 +111,14 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
-        public void BattleReportsObservableDestructionAndEndsLiveFeedAtFlagshipLoss()
+        public void BattleOpensIndependentPerspectivesOnlyAfterFlagshipDestruction()
         {
             var scenario = new SkirmishScenario();
             var opening = scenario.Observe(2);
             Assert.Equal(2, opening.Observer.Id);
             Assert.Equal(2, opening.AvailableObservers.Count);
+            Assert.False(opening.IsSpectating);
+            Assert.Equal(1, scenario.Observe(4).Observer.Id);
             Assert.Empty(opening.Enemies);
             Assert.Equal(2, opening.Radar.Count);
             Assert.All(opening.Radar, contact =>
@@ -126,23 +128,33 @@ namespace FleetProtocol.Simulation.Tests
             });
 
             bool amberDestructionReported = false;
-            bool lostFlagship = false;
-            for (int i = 0; i < 2400 && scenario.Outcome == BattleOutcome.InProgress; i++)
+            for (int i = 0; i < 2400 && !scenario.FlagshipDestroyed; i++)
             {
                 scenario.Step();
-                var view = scenario.Observe(1);
-                amberDestructionReported |= view.Destructions.Any(ship => ship.ShipId == 3);
-                if (view.Observer == null)
-                {
-                    lostFlagship = true;
-                    Assert.Empty(scenario.Observe(2).AvailableObservers);
-                    Assert.Empty(view.Enemies);
-                    Assert.Empty(view.Radar);
-                }
+                amberDestructionReported |= scenario
+                    .Observe(1)
+                    .Destructions.Any(ship => ship.ShipId == 3);
             }
 
             Assert.True(amberDestructionReported);
-            Assert.True(lostFlagship);
+            Assert.True(scenario.FlagshipDestroyed);
+            var global = scenario.Observe(null);
+            Assert.True(global.IsGlobal);
+            Assert.Equal(new[] { 2, 4 }, global.AvailableObservers.Select(ship => ship.Id));
+            Assert.Equal(global.AvailableObservers.Count, global.OwnShips.Count);
+            Assert.Contains(global.Destructions, ship => ship.ShipId == 1);
+
+            var amber = scenario.Observe(4);
+            Assert.True(amber.IsSpectating);
+            Assert.False(amber.IsGlobal);
+            Assert.Equal(4, amber.Observer.Id);
+            Assert.All(amber.OwnShips, ship => Assert.Equal(SkirmishScenario.Amber, ship.Fleet));
+            Assert.DoesNotContain(amber.Enemies, ship => ship.Id == 4);
+
+            for (int i = 0; i < 2400 && scenario.Outcome == BattleOutcome.InProgress; i++)
+                scenario.Step();
+
+            Assert.True(scenario.Observe(4).IsGlobal);
             Assert.Equal(0, scenario.EvacuatedCount);
             Assert.Equal(BattleOutcome.BlueVictory, scenario.Outcome);
         }

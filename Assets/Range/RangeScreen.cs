@@ -10,6 +10,7 @@ namespace FleetProtocol.Range
     public sealed class RangeScreen : MonoBehaviour
     {
         private const int RangeTicks = 240;
+        private const string GlobalView = "Всё поле боя";
 
         private RangeScenario scenario;
         private SkirmishScenario skirmish;
@@ -18,7 +19,7 @@ namespace FleetProtocol.Range
         private Label ownStatus;
         private Label sensorStatus;
         private DropdownField observerPicker;
-        private int requestedObserverId;
+        private int? requestedObserverId;
         private Label radarLegend;
         private Button mode;
         private Button restart;
@@ -78,7 +79,7 @@ namespace FleetProtocol.Range
                 return;
             if (!Running)
             {
-                if (plot.AnimatingExits)
+                if (plot.AnimatingEffects)
                     plot.MarkDirtyRepaint();
                 return;
             }
@@ -96,7 +97,12 @@ namespace FleetProtocol.Range
                     UpdateObservation();
                     RegisterSensorEvents(previous);
                     foreach (DoctrineTrace trace in skirmish.Decisions)
-                        if (observation.OwnShips.Any(ship => ship.Id == trace.ShipId))
+                        if (
+                            (
+                                !observation.IsSpectating
+                                || observation.Observer?.Fleet == SkirmishScenario.Blue
+                            ) && observation.OwnShips.Any(ship => ship.Id == trace.ShipId)
+                        )
                             RegisterDecision(trace);
                 }
                 else
@@ -165,9 +171,16 @@ namespace FleetProtocol.Range
             observerPicker.RegisterValueChangedCallback(_ =>
             {
                 int index = observerPicker.index;
-                if (!combat || index < 0 || index >= observation.AvailableObservers.Count)
+                if (!combat || index < 0)
                     return;
-                requestedObserverId = observation.AvailableObservers[index].Id;
+                if (observation.IsSpectating)
+                {
+                    requestedObserverId =
+                        index == 0 ? (int?)null : observation.AvailableObservers[index - 1].Id;
+                    ResetPerspectiveHistory();
+                }
+                else
+                    requestedObserverId = observation.AvailableObservers[index].Id;
                 UpdateObservation();
                 Refresh();
             });
@@ -251,32 +264,38 @@ namespace FleetProtocol.Range
                 : Running ? "Прогон идёт"
                 : "Прогон завершён";
             ownStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
-            radarLegend.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
+            radarLegend.style.display =
+                combat && !observation.IsGlobal ? DisplayStyle.Flex : DisplayStyle.None;
             observerPicker.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             sensorStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             if (combat)
             {
-                var choices = observation.AvailableObservers.Select(ship => plot.HullName(ship.Id));
+                var choices = observation
+                    .AvailableObservers.Select(ship => plot.HullName(ship.Id))
+                    .ToList();
+                if (observation.IsSpectating)
+                    choices.Insert(0, GlobalView);
                 if (!observerPicker.choices.SequenceEqual(choices))
-                    observerPicker.choices = choices.ToList();
+                    observerPicker.choices = choices;
                 var observer = observation.Observer;
-                observerPicker.SetEnabled(observation.AvailableObservers.Count > 1);
+                observerPicker.SetEnabled(choices.Count > 1);
                 observerPicker.SetValueWithoutNotify(
-                    observer == null ? "Нет связи" : plot.HullName(observer.Id)
+                    observation.IsGlobal ? GlobalView
+                    : observer == null ? "Нет связи"
+                    : plot.HullName(observer.Id)
                 );
                 sensorStatus.text =
-                    observer == null
-                        ? "Флагман потерян. Телеметрия прервана."
-                        : $"Радар · {observation.Radar.Count} отметок";
-                ownStatus.text =
-                    observation.OwnShips.Count == 0
-                        ? ""
-                        : string.Join(
-                            "\n",
-                            observation.OwnShips.Select(ship =>
-                                $"{plot.HullName(ship.Id)}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
-                            )
-                        );
+                    observation.IsGlobal ? "Наблюдатель · всё поле боя"
+                    : observer == null ? "Флагман покинул бой. Телеметрия прервана."
+                    : $"Радар · {observation.Radar.Count} отметок";
+                ownStatus.text = observation.IsGlobal
+                    ? ""
+                    : string.Join(
+                        "\n",
+                        observation.OwnShips.Select(ship =>
+                            $"{plot.HullName(ship.Id)}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
+                        )
+                    );
             }
             configure.style.display = combat && !Running ? DisplayStyle.Flex : DisplayStyle.None;
             plot.MarkDirtyRepaint();
@@ -284,22 +303,32 @@ namespace FleetProtocol.Range
 
         private void UpdateObservation()
         {
+            if (combat && skirmish.FlagshipDestroyed && observation?.IsSpectating != true)
+                requestedObserverId = null;
             observation = combat ? skirmish.Observe(requestedObserverId) : null;
-            if (observation?.Observer != null)
-                requestedObserverId = observation.Observer.Id;
+            requestedObserverId = observation?.Observer?.Id;
             plot.Observation = observation;
         }
 
         private void RegisterSensorEvents(CombatObservation previous)
         {
-            if (observation.Observer == null && previous.Observer != null)
-                RegisterEvent("Флагман потерян. Телеметрия прервана.");
+            if (observation.IsSpectating && !previous.IsSpectating)
+                RegisterEvent("Флагман уничтожен. Доступен обзор всего поля боя.");
+            else if (observation.IsGlobal && !previous.IsGlobal)
+            {
+                ResetPerspectiveHistory();
+                RegisterEvent("Корабль выбыл. Обзор всего поля боя.");
+            }
             else if (
-                observation.Observer != null
+                !observation.IsSpectating
                 && previous.Observer != null
-                && observation.Observer.Id != previous.Observer.Id
+                && observation.Observer?.Id != previous.Observer.Id
             )
-                RegisterEvent("Связь потеряна. Наблюдение с флагмана.");
+                RegisterEvent(
+                    observation.Observer == null
+                        ? "Флагман покинул бой. Телеметрия прервана."
+                        : "Связь потеряна. Наблюдение с флагмана."
+                );
 
             foreach (ObservedDestruction destruction in observation.Destructions)
             {
@@ -317,6 +346,15 @@ namespace FleetProtocol.Range
             }
         }
 
+        private void ResetPerspectiveHistory()
+        {
+            contactLog.Clear();
+            contactLog.Add(emptyLog);
+            impactCount = 0;
+            collisionCount = 0;
+            plot.ClearEffects();
+        }
+
         private void RegisterEvent(string detail)
         {
             var entry = AddLogEntry();
@@ -331,7 +369,8 @@ namespace FleetProtocol.Range
 
         private bool IsObservable(BattleContact contact)
         {
-            return CanIdentify(contact.TargetId)
+            return observation.IsGlobal
+                || CanIdentify(contact.TargetId)
                 || (contact.Kind == ContactKind.ShipCollision && CanIdentify(contact.SourceId))
                 || (
                     observation.Observer != null
@@ -343,7 +382,8 @@ namespace FleetProtocol.Range
         }
 
         private bool CanIdentify(int id) =>
-            observation.OwnShips.Any(ship => ship.Id == id)
+            observation.IsGlobal
+            || observation.OwnShips.Any(ship => ship.Id == id)
             || observation.Enemies.Any(ship => ship.Id == id)
             || observation.Destructions.Any(ship => ship.ShipId == id);
 
