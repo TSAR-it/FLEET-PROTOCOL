@@ -213,8 +213,22 @@
 }
 
 .battle-setup-loadout {
-    width: 270px;
+    width: 280px;
+    flex-shrink: 0;
     margin-left: 14px;
+}
+
+.battle-setup-loadout .range-section-title {
+    white-space: normal;
+}
+
+.battle-setup-loadout .unity-base-field__label {
+    min-width: 68px;
+}
+
+.battle-setup-loadout .unity-base-field__input {
+    flex-grow: 1;
+    color: #172a3f;
 }
 
 .battle-setup-description {
