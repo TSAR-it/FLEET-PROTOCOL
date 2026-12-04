@@ -149,3 +149,19 @@ python3 -m http.server 8000 --directory Build/WebGL/FleetProtocol
 ```
 
 Open `http://localhost:8000` while the server is running.
+
+On a workstation with limited RAM, put Unity and its build workers in one
+systemd scope. This profile caps the build at 4,500 MiB of RAM and 350 MiB of
+swap. Check the memory available to other applications before starting.
+
+```sh
+systemd-run --user --scope --unit=fleet-webgl-build \
+  -p MemoryHigh=4100M -p MemoryMax=4500M -p MemorySwapMax=350M \
+  env DOTNET_PROCESSOR_COUNT=3 "$UNITY_EDITOR" -batchmode -nographics -quit \
+  -job-worker-count 2 -projectPath "$PWD" -buildTarget WebGL \
+  -executeMethod FleetProtocol.Editor.WebGLBuild.Run -logFile -
+```
+
+Wait for Unity to finish before starting the browser smoke test on the same
+workstation.
+
