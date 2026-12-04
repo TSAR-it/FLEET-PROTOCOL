@@ -39,10 +39,13 @@ namespace FleetProtocol.Editor
             Directory.CreateDirectory(outputPath);
 
             bool previousFallback = PlayerSettings.WebGL.decompressionFallback;
+            var previousCompression = PlayerSettings.WebGL.compressionFormat;
             try
             {
                 // GitHub Pages cannot set Unity's required Content-Encoding headers.
                 PlayerSettings.WebGL.decompressionFallback = true;
+                if (Array.IndexOf(args, "-fleetPreview") >= 0)
+                    PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
 
                 BuildReport report = BuildPipeline.BuildPlayer(
                     new BuildPlayerOptions
@@ -67,6 +70,7 @@ namespace FleetProtocol.Editor
             finally
             {
                 PlayerSettings.WebGL.decompressionFallback = previousFallback;
+                PlayerSettings.WebGL.compressionFormat = previousCompression;
             }
         }
     }

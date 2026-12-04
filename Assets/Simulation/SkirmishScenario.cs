@@ -47,16 +47,34 @@ namespace FleetProtocol.Simulation
         private readonly List<DoctrineTrace> decisions = new List<DoctrineTrace>();
 
         public SkirmishScenario(DoctrineProgram doctrine = null, WeaponFit weapon = null)
+            : this(doctrine, weapon, null, Campaign.FlagshipCapacity, Campaign.EscortCapacity) { }
+
+        internal SkirmishScenario(
+            DoctrineProgram doctrine,
+            WeaponFit weapon,
+            CampaignOperation operation,
+            int flagship,
+            int escort
+        )
         {
             commandProgram = doctrine ?? DoctrineProgram.Assault;
             flagshipWeapon = weapon;
             Battle = new BattleSimulation();
             Decisions = decisions.AsReadOnly();
-            AddCrew(BlueFlagshipId, Blue, -42, -8, 118, 12);
-            AddCrew(2, Blue, -47, 8, 100, 10);
-            AddCrew(3, Amber, 42, -8, 108, 2);
-            AddCrew(4, Amber, 47, 8, 102, 2);
+            AddCrew(BlueFlagshipId, Blue, -42, -8, Campaign.FlagshipCapacity, 12, flagship);
+            if (escort > 0)
+                AddCrew(2, Blue, -47, 8, Campaign.EscortCapacity, 10, escort);
+            int rounds = operation?.EnemyRounds ?? 2;
+            int formation = operation?.Formation ?? 0;
+            AddCrew(3, Amber, 42, -8 - formation * 2, 108, rounds);
+            AddCrew(4, Amber, 47, 8 + formation * 3, 102, rounds);
             sensors.Sweep(Battle);
+        }
+
+        public int SurvivingHull(int id)
+        {
+            var crew = crews.FirstOrDefault(candidate => candidate.Ship.Id == id);
+            return crew == null ? 0 : (int)MathF.Ceiling(crew.Ship.Systems.Hull);
         }
 
         public BattleSimulation Battle { get; }
@@ -81,6 +99,9 @@ namespace FleetProtocol.Simulation
                     sensors,
                     warpSignals
                 );
+
+        public CombatObservation ObserveReplay(int? requestedShipId) =>
+            CombatObservation.Spectate(Battle, requestedShipId, sensors, warpSignals);
 
         public void Step()
         {
@@ -116,9 +137,19 @@ namespace FleetProtocol.Simulation
                     : BattleOutcome.MutualLoss;
         }
 
-        private void AddCrew(int id, int fleet, float x, float y, float hull, int ammo)
+        private void AddCrew(
+            int id,
+            int fleet,
+            float x,
+            float y,
+            float hull,
+            int ammo,
+            int? startingHull = null
+        )
         {
             var systems = new ShipSystems(hull, 23, ammo, 11, 12, 4, 8);
+            if (startingHull.HasValue)
+                systems.SetStartingHull(startingHull.Value);
             float heading = fleet == Blue ? 0 : MathF.PI;
             var ship = Battle.AddShip(
                 id,

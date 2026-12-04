@@ -53,6 +53,8 @@ namespace FleetProtocol.Simulation
         public bool MainDriveAvailable { get; private set; }
         public bool Destroyed => Hull <= 0;
 
+        internal void SetStartingHull(int hull) => Hull = Math.Clamp(hull, 1, HullCapacity);
+
         public float Armor(ArmorZone zone) => armor[(int)zone];
 
         public void BeginTick() => powerUsed = 0;

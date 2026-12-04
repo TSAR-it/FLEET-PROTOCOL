@@ -21,7 +21,19 @@ namespace FleetProtocol.Range
         private DropdownField observerPicker;
         private int? requestedObserverId;
         private Label radarLegend;
+        private Button home;
+        private bool confirmExit;
         private Button mode;
+        private CampaignScreen campaign;
+        private bool onGalaxy;
+        private bool campaignOperation;
+        private string operationName;
+        private bool replaying;
+        private bool replayPaused;
+        private int seekTick = -1;
+        private VisualElement replayControls;
+        private SliderInt timeline;
+        private Button replayPlay;
         private Button restart;
         private Button configure;
         private VisualElement content;
@@ -59,7 +71,7 @@ namespace FleetProtocol.Range
             interfaceHost.SetActive(true);
 
             BuildInterface(document.rootVisualElement);
-            Restart();
+            ShowGalaxy();
         }
 
         private void OnDisable()
@@ -75,9 +87,14 @@ namespace FleetProtocol.Range
 
         private void Update()
         {
-            if (preparing)
+            if (preparing || onGalaxy)
                 return;
-            if (!Running)
+            if (replaying && seekTick >= 0)
+            {
+                AdvanceReplaySeek();
+                return;
+            }
+            if (!Running || (replaying && replayPaused))
             {
                 if (plot.AnimatingEffects)
                     plot.MarkDirtyRepaint();
@@ -117,7 +134,11 @@ namespace FleetProtocol.Range
             }
 
             if (advanced)
+            {
+                if (campaignOperation && !Running && campaign.Data.Settle(skirmish))
+                    campaign.Save();
                 Refresh();
+            }
         }
 
         private void BuildInterface(VisualElement root)
@@ -129,8 +150,18 @@ namespace FleetProtocol.Range
             AddLabel(titles, "range-brand", "FLEET PROTOCOL");
             title = AddLabel(titles, "range-title", "Испытательный полигон");
             var actions = AddElement(header, "range-actions");
+            home = new Button(ReturnToGalaxy);
+            home.AddToClassList("range-restart");
+            actions.Add(home);
             mode = new Button(() =>
             {
+                if (onGalaxy)
+                {
+                    campaignOperation = false;
+                    combat = false;
+                    Restart();
+                    return;
+                }
                 combat = !combat;
                 if (combat)
                     ShowPreparation();
@@ -194,17 +225,139 @@ namespace FleetProtocol.Range
             report.Add(contactLog);
             emptyLog = AddLabel(contactLog, "range-muted", "Ожидание первого контакта…");
 
+            replayControls = AddElement(root, "campaign-replay");
+            replayPlay = new Button(() =>
+            {
+                if (!Running)
+                    RequestSeek(0);
+                replayPaused = !replayPaused;
+                Refresh();
+            });
+            replayPlay.AddToClassList("range-restart");
+            replayControls.Add(replayPlay);
+            timeline = new SliderInt();
+            timeline.AddToClassList("campaign-timeline");
+            timeline.RegisterValueChangedCallback(evt => RequestSeek(evt.newValue));
+            replayControls.Add(timeline);
+
             preparation = new BattlePreparation(plot.Refit, StartBattle);
             root.Add(preparation);
+            campaign = new CampaignScreen(
+                () =>
+                {
+                    campaignOperation = true;
+                    operationName = campaign.Data.Current.Name;
+                    combat = true;
+                    ShowPreparation();
+                },
+                ShowReplay
+            );
+            root.Add(campaign);
             root.RegisterCallback<GeometryChangedEvent>(evt =>
                 root.EnableInClassList("range-compact", evt.newRect.width < 820)
             );
         }
 
+        private void ReturnToGalaxy()
+        {
+            if (campaignOperation && !preparing && Running && !confirmExit)
+            {
+                confirmExit = true;
+                home.text = "Прервать вылет?";
+                return;
+            }
+            if (campaignOperation && !preparing && Running)
+                campaign.Data.Cancel(skirmish);
+            ShowGalaxy();
+        }
+
+        private void ShowGalaxy()
+        {
+            onGalaxy = true;
+            confirmExit = false;
+            replaying = false;
+            seekTick = -1;
+            replayControls.style.display = DisplayStyle.None;
+            preparing = false;
+            campaignOperation = false;
+            title.text = "Кампания";
+            home.style.display = DisplayStyle.None;
+            configure.style.display = DisplayStyle.None;
+            restart.style.display = DisplayStyle.None;
+            content.style.display = DisplayStyle.None;
+            preparation.style.display = DisplayStyle.None;
+            mode.style.display = DisplayStyle.Flex;
+            mode.text = "Полигон";
+            campaign.style.display = DisplayStyle.Flex;
+            campaign.Open();
+        }
+
+        private void ShowReplay()
+        {
+            var replay = campaign.Data.LastReplay;
+            var simulation = replay.Open(plot.Refit);
+            if (simulation == null)
+                return;
+
+            onGalaxy = false;
+            preparing = false;
+            campaignOperation = false;
+            replaying = true;
+            replayPaused = true;
+            combat = true;
+            requestedObserverId = null;
+            seekTick = -1;
+            accumulator = 0;
+            skirmish = simulation;
+            title.text = "Повтор · " + Campaign.Operations[replay.operation].Name;
+            campaign.style.display = DisplayStyle.None;
+            preparation.style.display = DisplayStyle.None;
+            mode.style.display = DisplayStyle.None;
+            restart.style.display = DisplayStyle.None;
+            content.style.display = DisplayStyle.Flex;
+            home.style.display = DisplayStyle.Flex;
+            home.text = "Карта";
+            replayControls.style.display = DisplayStyle.Flex;
+            timeline.highValue = replay.ticks;
+            ResetPerspectiveHistory();
+            plot.Reset(Battle);
+            UpdateObservation();
+            Refresh();
+        }
+
+        private void RequestSeek(int tick)
+        {
+            replayPaused = true;
+            seekTick = tick;
+            accumulator = 0;
+            ResetPerspectiveHistory();
+            if (tick >= Battle.Tick)
+                return;
+            skirmish = campaign.Data.LastReplay.Open(plot.Refit);
+            plot.Reset(Battle);
+        }
+
+        private void AdvanceReplaySeek()
+        {
+            const int tickBudget = 240;
+            for (int step = 0; step < tickBudget && Battle.Tick < seekTick && Running; step++)
+                skirmish.Step();
+            UpdateObservation();
+            if (Battle.Tick >= seekTick || !Running)
+                seekTick = -1;
+            Refresh();
+        }
+
         private void ShowPreparation()
         {
+            onGalaxy = false;
             preparing = true;
-            title.text = "Подготовка к операции";
+            campaign.style.display = DisplayStyle.None;
+            home.SetEnabled(true);
+            home.style.display = DisplayStyle.Flex;
+            home.text = "Карта";
+            mode.style.display = campaignOperation ? DisplayStyle.None : DisplayStyle.Flex;
+            title.text = campaignOperation ? operationName : "Подготовка к операции";
             mode.text = "Полигон P0";
             configure.style.display = DisplayStyle.None;
             restart.style.display = DisplayStyle.None;
@@ -221,15 +374,25 @@ namespace FleetProtocol.Range
 
         private void Restart()
         {
+            onGalaxy = false;
             preparing = false;
+            campaign.style.display = DisplayStyle.None;
             preparation.style.display = DisplayStyle.None;
             content.style.display = DisplayStyle.Flex;
-            restart.style.display = DisplayStyle.Flex;
+            home.style.display = DisplayStyle.Flex;
+            home.text = "Карта";
+            mode.style.display = campaignOperation ? DisplayStyle.None : DisplayStyle.Flex;
+            restart.style.display = campaignOperation ? DisplayStyle.None : DisplayStyle.Flex;
             if (combat)
-                skirmish = new SkirmishScenario(doctrine, weapon);
+                skirmish = campaignOperation
+                    ? campaign.Data.Launch(doctrine, weapon)
+                    : new SkirmishScenario(doctrine, weapon);
             else
                 scenario = new RangeScenario();
-            title.text = combat ? "Тактический бой" : "Испытательный полигон";
+            title.text =
+                campaignOperation ? operationName
+                : combat ? "Тактический бой"
+                : "Испытательный полигон";
             mode.text = combat ? "Полигон P0" : "Бой P1";
             requestedObserverId = SkirmishScenario.BlueFlagshipId;
             accumulator = 0;
@@ -297,7 +460,19 @@ namespace FleetProtocol.Range
                         )
                     );
             }
-            configure.style.display = combat && !Running ? DisplayStyle.Flex : DisplayStyle.None;
+            if (campaignOperation && !preparing && !confirmExit)
+                home.text = Running ? "Прервать вылет" : "Итоги операции";
+            else if (campaignOperation && !Running)
+                home.text = "Итоги операции";
+            configure.style.display =
+                combat && !campaignOperation && !replaying && !Running
+                    ? DisplayStyle.Flex
+                    : DisplayStyle.None;
+            if (replaying)
+            {
+                timeline.SetValueWithoutNotify(Battle.Tick);
+                replayPlay.text = replayPaused || !Running ? "Смотреть" : "Пауза";
+            }
             plot.MarkDirtyRepaint();
         }
 
@@ -305,7 +480,10 @@ namespace FleetProtocol.Range
         {
             if (combat && skirmish.FlagshipDestroyed && observation?.IsSpectating != true)
                 requestedObserverId = null;
-            observation = combat ? skirmish.Observe(requestedObserverId) : null;
+            observation =
+                replaying ? skirmish.ObserveReplay(requestedObserverId)
+                : combat ? skirmish.Observe(requestedObserverId)
+                : null;
             requestedObserverId = observation?.Observer?.Id;
             plot.Observation = observation;
         }

@@ -267,3 +267,82 @@
     white-space: normal;
     margin: 3px 0;
 }
+
+.campaign-root,
+.campaign-body {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.campaign-body {
+    flex-direction: row;
+}
+
+.campaign-map,
+.campaign-report {
+    background-color: #101e2f;
+    border-width: 1px;
+    border-color: #294056;
+    border-radius: 9px;
+    padding: 14px;
+}
+
+.campaign-map {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.campaign-report {
+    width: 316px;
+    margin-left: 14px;
+    flex-shrink: 0;
+}
+
+.campaign-galaxy {
+    flex-grow: 1;
+    min-height: 140px;
+    margin: 8px 0;
+    background-color: #091525;
+    border-radius: 6px;
+}
+
+.campaign-heading {
+    color: #edf5ff;
+    font-size: 19px;
+    -unity-font-style: bold;
+    margin-top: 15px;
+    white-space: normal;
+}
+
+.campaign-copy {
+    color: #a4b9d1;
+    margin-bottom: 5px;
+    white-space: normal;
+}
+
+.campaign-action {
+    margin-top: 6px;
+    margin-bottom: 4px;
+}
+
+.campaign-action:disabled {
+    background-color: #223b52;
+    color: #96b0ca;
+}
+
+.range-compact .campaign-report {
+    width: 245px;
+    margin-left: 7px;
+    padding: 8px;
+}
+
+.campaign-replay {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 12px;
+}
+
+.campaign-timeline {
+    flex-grow: 1;
+    margin-left: 12px;
+}

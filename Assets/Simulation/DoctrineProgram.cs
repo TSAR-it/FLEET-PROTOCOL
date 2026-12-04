@@ -45,11 +45,14 @@ namespace FleetProtocol.Simulation
         private readonly Dictionary<string, Node> nodes;
         private readonly string entry;
 
-        private DoctrineProgram(Dictionary<string, Node> nodes, string entry)
+        private DoctrineProgram(Dictionary<string, Node> nodes, string entry, string source)
         {
             this.nodes = nodes;
             this.entry = entry;
+            Source = source;
         }
+
+        public string Source { get; }
 
         public static DoctrineProgram Parse(string text)
         {
@@ -108,7 +111,7 @@ namespace FleetProtocol.Simulation
             var visited = new HashSet<string>(StringComparer.Ordinal);
             foreach (string id in nodes.Keys)
                 Validate(id);
-            return new DoctrineProgram(nodes, entry);
+            return new DoctrineProgram(nodes, entry, text);
 
             void Validate(string id)
             {

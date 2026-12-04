@@ -1,0 +1,341 @@
+using System;
+using System.Collections.Generic;
+
+namespace FleetProtocol.Simulation
+{
+    public sealed class CampaignOperation
+    {
+        internal CampaignOperation(
+            string system,
+            string name,
+            string brief,
+            int enemyRounds,
+            int formation,
+            int reward
+        )
+        {
+            System = system;
+            Name = name;
+            Brief = brief;
+            EnemyRounds = enemyRounds;
+            Formation = formation;
+            Reward = reward;
+        }
+
+        public string System { get; }
+        public string Name { get; }
+        public string Brief { get; }
+        public int Reward { get; }
+        internal int EnemyRounds { get; }
+        internal int Formation { get; }
+    }
+
+    [Serializable]
+    public sealed class CampaignSave
+    {
+        public int version = 1;
+        public int operation;
+        public int credits = 160;
+        public int flagship = 118;
+        public int escort = 100;
+        public string faction = "";
+        public string report = "";
+        public CampaignReplay lastReplay;
+    }
+
+    [Serializable]
+    public struct CampaignReplay
+    {
+        public int version;
+        public int operation;
+        public int flagship;
+        public int escort;
+        public int ticks;
+        public string doctrine;
+        public string module;
+
+        public bool Available =>
+            version == 1
+            && ticks > 0
+            && operation >= 0
+            && operation < Campaign.Operations.Count
+            && flagship > 0
+            && flagship <= Campaign.FlagshipCapacity
+            && escort >= 0
+            && escort <= Campaign.EscortCapacity;
+
+        public SkirmishScenario Open(FlagshipRefit refit)
+        {
+            if (!Available)
+                return null;
+            WeaponFit weapon = null;
+            if (
+                !string.IsNullOrEmpty(module)
+                && (refit == null || !refit.TryFit(module, out weapon, out _))
+            )
+                return null;
+            try
+            {
+                return new SkirmishScenario(
+                    DoctrineProgram.Parse(doctrine),
+                    weapon,
+                    Campaign.Operations[operation],
+                    flagship,
+                    escort
+                );
+            }
+            catch (FormatException)
+            {
+                return null;
+            }
+        }
+    }
+
+    public sealed class Campaign
+    {
+        public const int FlagshipCapacity = 118;
+        public const int EscortCapacity = 100;
+        public const int FlagshipReplacement = 95;
+        public const int EscortReplacement = 60;
+        public static IReadOnlyList<string> Factions { get; } =
+            Array.AsReadOnly(new[] { "Пираты", "КЖ", "ФЗИ", "Повстанцы" });
+
+        public static IReadOnlyList<CampaignOperation> Operations { get; } =
+            Array.AsReadOnly(
+                new[]
+                {
+                    new CampaignOperation(
+                        "A3-01",
+                        "Наследство",
+                        "Получите корабли Марека и проверьте доктрину в учебной операции у Лиора.",
+                        1,
+                        0,
+                        170
+                    ),
+                    new CampaignOperation(
+                        "A3-01",
+                        "Освобождение дома",
+                        "Марек просит прорвать фланг сил, удерживающих Лиор.",
+                        2,
+                        0,
+                        180
+                    ),
+                    new CampaignOperation(
+                        "A2-01",
+                        "Щит окраины",
+                        "Остановите ударную группу ФЗИ у населённых орбит Киля.",
+                        2,
+                        1,
+                        190
+                    ),
+                    new CampaignOperation(
+                        "B3-01",
+                        "Трофейный сигнал",
+                        "Расчистите подход к кораблю ФЗИ, с которого поступил сигнал Элизы.",
+                        2,
+                        2,
+                        200
+                    ),
+                    new CampaignOperation(
+                        "C3-01",
+                        "Сомнительный союз",
+                        "Откройте коридор для отхода конвоя у границы повстанцев.",
+                        2,
+                        1,
+                        210
+                    ),
+                    new CampaignOperation(
+                        "B2-01",
+                        "Ворота",
+                        "Отразите контрудар ФЗИ у Форпоста и восстановите силы.",
+                        2,
+                        2,
+                        220
+                    ),
+                    new CampaignOperation(
+                        "C2-01",
+                        "Переход",
+                        "Откройте маршрут через Корон к Зениту.",
+                        2,
+                        0,
+                        230
+                    ),
+                    new CampaignOperation(
+                        "D2-01",
+                        "Первая богатая земля",
+                        "У Террасы флот КЖ защищает собственных жителей. Адриана выходит на связь.",
+                        2,
+                        1,
+                        240
+                    ),
+                    new CampaignOperation(
+                        "D1-01",
+                        "Неверный приказ",
+                        "Прикройте подход к Полюсу. Адриана пытается передать документы.",
+                        2,
+                        2,
+                        250
+                    ),
+                    new CampaignOperation(
+                        "E1-01",
+                        "Линия огня",
+                        "Сорвите контрнаступление у Лантана. Элиза перехватывает ещё одно сообщение.",
+                        2,
+                        1,
+                        260
+                    ),
+                    new CampaignOperation(
+                        "E2-01",
+                        "Большой марш",
+                        "Откройте путь через Кассиопею. Командование требует сохранить промышленность.",
+                        2,
+                        2,
+                        270
+                    ),
+                    new CampaignOperation(
+                        "F2-01",
+                        "Последняя столица",
+                        "Пройдите оборону Аурелии и решите, кому передать доказательства.",
+                        2,
+                        2,
+                        300
+                    ),
+                }
+            );
+
+        private readonly CampaignSave state;
+        private SkirmishScenario active;
+        private CampaignReplay activeReplay;
+
+        public Campaign(CampaignSave saved = null)
+        {
+            state =
+                saved != null
+                && saved.version == 1
+                && saved.operation >= 0
+                && saved.operation <= Operations.Count
+                && saved.credits >= 0
+                && saved.credits < 1000000
+                && saved.flagship >= 0
+                && saved.flagship <= FlagshipCapacity
+                && saved.escort >= 0
+                && saved.escort <= EscortCapacity
+                && (
+                    saved.faction == ""
+                    || (saved.operation == Operations.Count && ContainsFaction(saved.faction))
+                )
+                    ? Copy(saved)
+                    : new CampaignSave();
+        }
+
+        public int OperationIndex => state.operation;
+        public CampaignOperation Current =>
+            OperationIndex < Operations.Count ? Operations[OperationIndex] : null;
+        public string Rank =>
+            state.faction.Length > 0 ? "Контр-адмирал"
+            : OperationIndex >= 6 ? "Капитан I ранга"
+            : OperationIndex >= 3 ? "Капитан II ранга"
+            : "Капитан III ранга";
+        public string Faction => state.faction;
+        public string LastReport => state.report;
+        public CampaignReplay LastReplay => state.lastReplay;
+        public int Credits => state.credits;
+        public int FlagshipHull => state.flagship;
+        public int EscortHull => state.escort;
+        public int FlagshipService =>
+            FlagshipHull == 0 ? FlagshipReplacement : (FlagshipCapacity - FlagshipHull + 1) / 2;
+        public int EscortService =>
+            EscortHull == 0 ? EscortReplacement : (EscortCapacity - EscortHull + 1) / 2;
+        public bool CanLaunch => Current != null && FlagshipHull > 0 && active == null;
+
+        public CampaignSave Snapshot() => Copy(state);
+
+        public bool Service(bool flagship)
+        {
+            int cost = flagship ? FlagshipService : EscortService;
+            if (active != null || cost == 0 || state.credits < cost)
+                return false;
+            state.credits -= cost;
+            if (flagship)
+                state.flagship = FlagshipCapacity;
+            else
+                state.escort = EscortCapacity;
+            return true;
+        }
+
+        public SkirmishScenario Launch(DoctrineProgram doctrine, WeaponFit weapon)
+        {
+            if (!CanLaunch)
+                throw new InvalidOperationException("Кампания не готова к вылету.");
+            activeReplay = new CampaignReplay
+            {
+                version = 1,
+                operation = OperationIndex,
+                flagship = state.flagship,
+                escort = state.escort,
+                doctrine = (doctrine ?? DoctrineProgram.Assault).Source,
+                module = weapon?.ModuleId,
+            };
+            active = new SkirmishScenario(doctrine, weapon, Current, state.flagship, state.escort);
+            return active;
+        }
+
+        public void Cancel(SkirmishScenario battle)
+        {
+            if (battle == active)
+                active = null;
+        }
+
+        public bool Settle(SkirmishScenario battle)
+        {
+            if (battle == null || battle != active || battle.Outcome == BattleOutcome.InProgress)
+                return false;
+
+            var operation = Current;
+            bool victory = battle.Outcome == BattleOutcome.BlueVictory;
+            state.flagship = battle.SurvivingHull(SkirmishScenario.BlueFlagshipId);
+            state.escort = battle.SurvivingHull(2);
+            int payout = victory ? operation.Reward : 45;
+            state.credits = Math.Min(999999, state.credits + payout);
+            int recovery = Math.Max(0, FlagshipService + EscortService - state.credits);
+            state.credits += recovery;
+            state.report =
+                $"{operation.Name} · {(victory ? "задача выполнена" : "операция сорвана")} · +{payout} кр."
+                + (recovery > 0 ? $" · помощь верфи +{recovery} кр." : "");
+            if (victory)
+                state.operation++;
+            activeReplay.ticks = battle.Battle.Tick;
+            state.lastReplay = activeReplay;
+            active = null;
+            return true;
+        }
+
+        public bool DeclareFaction(string faction)
+        {
+            if (Current != null || state.faction.Length > 0 || !ContainsFaction(faction))
+                return false;
+            state.faction = faction;
+            return true;
+        }
+
+        private static bool ContainsFaction(string name)
+        {
+            foreach (string faction in Factions)
+                if (faction == name)
+                    return true;
+            return false;
+        }
+
+        private static CampaignSave Copy(CampaignSave saved) =>
+            new CampaignSave
+            {
+                operation = saved.operation,
+                credits = saved.credits,
+                flagship = saved.flagship,
+                escort = saved.escort,
+                faction = saved.faction,
+                report = saved.report ?? "",
+                lastReplay = saved.lastReplay,
+            };
+    }
+}
