@@ -61,7 +61,9 @@ namespace FleetProtocol.Simulation
             var outgoing = CombatSensors.Reachable(fleetShips, flagship, incoming: false);
             var incoming = CombatSensors.Reachable(fleetShips, flagship, incoming: true);
             var available = fleetShips
-                .Where(ship => outgoing.Contains(ship.Id) && incoming.Contains(ship.Id))
+                .Where(ship =>
+                    !ship.IsLandingCraft && outgoing.Contains(ship.Id) && incoming.Contains(ship.Id)
+                )
                 .ToArray();
             var observer = available.FirstOrDefault(ship => ship.Id == requestedId) ?? flagship;
             return View(battle, observer, available, sensors, warpSignals, spectating: false);
@@ -74,7 +76,7 @@ namespace FleetProtocol.Simulation
             IReadOnlyList<WarpSignal> warpSignals
         )
         {
-            var available = battle.Ships.ToArray();
+            var available = battle.Ships.Where(ship => !ship.IsLandingCraft).ToArray();
             var observer = available.FirstOrDefault(ship => ship.Id == requestedId);
             return View(battle, observer, available, sensors, warpSignals, spectating: true);
         }
@@ -92,8 +94,17 @@ namespace FleetProtocol.Simulation
             var fleetShips = battle.Ships.Where(ship => ship.Fleet == observer?.Fleet).ToArray();
             var relays = CombatSensors.Reachable(fleetShips, observer, incoming: true);
             var own = global
-                ? available
-                : fleetShips.Where(ship => relays.Contains(ship.Id)).ToArray();
+                ? battle.Ships.ToArray()
+                : fleetShips
+                    .Where(ship =>
+                        relays.Contains(ship.Id)
+                        || (
+                            ship.IsLandingCraft
+                            && observer != null
+                            && VisualContacts.Level(observer, ship) >= VisualLevel.Identified
+                        )
+                    )
+                    .ToArray();
 
             var visible = new List<VisibleShip>();
             var identified = new HashSet<int>();
@@ -115,7 +126,8 @@ namespace FleetProtocol.Simulation
                                 target.Motion.Position,
                                 target.Motion.Heading,
                                 target.Radius,
-                                level
+                                level,
+                                target.IsLandingCraft
                             )
                         );
                     }
@@ -244,7 +256,8 @@ namespace FleetProtocol.Simulation
             Vector2 position,
             float heading,
             float radius,
-            VisualLevel level
+            VisualLevel level,
+            bool isLandingCraft = false
         )
         {
             Id = id;
@@ -252,6 +265,7 @@ namespace FleetProtocol.Simulation
             Heading = heading;
             Radius = radius;
             Level = level;
+            IsLandingCraft = isLandingCraft;
         }
 
         public int? Id { get; }
@@ -259,5 +273,6 @@ namespace FleetProtocol.Simulation
         public float Heading { get; }
         public float Radius { get; }
         public VisualLevel Level { get; }
+        public bool IsLandingCraft { get; }
     }
 }

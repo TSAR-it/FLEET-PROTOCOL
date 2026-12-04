@@ -34,7 +34,7 @@ namespace FleetProtocol.Range
             var galaxy = JsonUtility.FromJson<Galaxy>(
                 Resources.Load<TextAsset>("Campaign/galaxy").text
             );
-            map = new GalaxyPlot(galaxy, Select);
+            map = new GalaxyPlot(galaxy, Select, id => Data.Controls(id));
             mapPanel.Add(map);
             destinations = new DropdownField(
                 "Операция",
@@ -102,6 +102,8 @@ namespace FleetProtocol.Range
             if (system != null)
             {
                 LabelIn(panel, $"{system.name} · {system.id}", "campaign-heading");
+                if (Data.Controls(system.id))
+                    LabelIn(panel, "Под контролем флота", "range-status");
                 LabelIn(
                     panel,
                     $"Сектор {system.sector_id} · Промышленность {system.industry_index} · Население {system.population_million} млн",
@@ -114,6 +116,12 @@ namespace FleetProtocol.Range
             {
                 LabelIn(panel, operation.Name, "campaign-heading");
                 LabelIn(panel, operation.Brief, "campaign-copy");
+                if (operation.RequiresLandingCarrier && Data.EscortHull == 0)
+                    LabelIn(
+                        panel,
+                        "Для высадки восстановите десантный носитель «Селена» в верфи.",
+                        "range-status"
+                    );
                 if (selectedId != operation.System)
                     AddButton("К текущей операции", () => Select(operation.System));
                 else
@@ -258,14 +266,16 @@ namespace FleetProtocol.Range
         private sealed class GalaxyPlot : VisualElement
         {
             private readonly Galaxy data;
+            private readonly Func<string, bool> controlled;
             private readonly Vector2 minimum;
             private readonly Vector2 extent;
             private static readonly Color RouteColor = new Color32(39, 67, 93, 255);
             private static readonly Color CurrentColor = new Color32(106, 223, 255, 255);
 
-            public GalaxyPlot(Galaxy data, Action<string> select)
+            public GalaxyPlot(Galaxy data, Action<string> select, Func<string, bool> controlled)
             {
                 this.data = data;
+                this.controlled = controlled;
                 minimum = new Vector2(
                     data.systems.Min(star => star.x),
                     data.systems.Min(star => star.y)
@@ -330,8 +340,10 @@ namespace FleetProtocol.Range
                 {
                     Vector2 point = Project(star);
                     bool active = star.id == Active;
-                    painter.fillColor = active
-                        ? CurrentColor
+                    bool captured = controlled(star.id);
+                    painter.fillColor =
+                        active ? CurrentColor
+                        : captured ? new Color32(145, 218, 187, 255)
                         : star.owner switch
                         {
                             "П" => new Color32(170, 114, 94, 255),
@@ -339,7 +351,14 @@ namespace FleetProtocol.Range
                             _ => new Color32(132, 151, 155, 255),
                         };
                     painter.BeginPath();
-                    painter.Arc(point, active ? 4.1f : 1.65f, 0, 360);
+                    painter.Arc(
+                        point,
+                        active ? 4.1f
+                            : captured ? 3f
+                            : 1.65f,
+                        0,
+                        360
+                    );
                     painter.Fill();
                     if (star.id == Selected || active)
                     {

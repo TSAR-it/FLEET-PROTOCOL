@@ -1,3 +1,4 @@
+using System.Linq;
 using Xunit;
 
 namespace FleetProtocol.Simulation.Tests
@@ -7,29 +8,37 @@ namespace FleetProtocol.Simulation.Tests
         [Fact]
         public void CampaignPlaysThroughAllOperationsAndRestoresProgressBetweenFlights()
         {
+            var refit = FleetPreparationTests.LoadRefit();
+            Assert.True(refit.TryFit(refit.defaultModuleId, out var factory, out _));
             var campaign = new Campaign();
             for (int mission = 0; mission < Campaign.Operations.Count; mission++)
             {
                 Assert.Equal(mission, campaign.OperationIndex);
                 Assert.False(campaign.DeclareFaction("ФЗИ"));
-                var sortie = campaign.Launch(DoctrineProgram.Assault, null);
+                var sortie = campaign.Launch(DoctrineProgram.Assault, factory);
                 Assert.False(campaign.Settle(sortie));
-                for (int i = 0; i < 3600 && sortie.Outcome == BattleOutcome.InProgress; i++)
-                    sortie.Step();
+                Finish(sortie);
 
                 Assert.True(campaign.Settle(sortie));
-                Assert.Equal(BattleOutcome.BlueVictory, sortie.Outcome);
+                Assert.True(sortie.ObjectiveMet, Campaign.Operations[mission].Name);
+                if (mission == 4)
+                    Assert.Equal(ConvoyStatus.Escaped, sortie.Convoy);
                 Assert.False(campaign.Settle(sortie));
                 Assert.NotEmpty(campaign.LastReport);
 
                 campaign = new Campaign(campaign.Snapshot());
-                var replay = campaign.LastReplay.Open(null);
+                var replay = campaign.LastReplay.Open(refit);
                 Assert.NotNull(replay);
                 Assert.True(replay.ObserveReplay(null).IsGlobal);
-                Assert.Equal(4, replay.ObserveReplay(null).AvailableObservers.Count);
+                Assert.Equal(
+                    mission == 4 ? 5 : 4,
+                    replay.ObserveReplay(null).AvailableObservers.Count
+                );
                 for (int tick = 0; tick < campaign.LastReplay.ticks; tick++)
                     replay.Step();
                 Assert.Equal(sortie.Outcome, replay.Outcome);
+                Assert.Equal(sortie.Convoy, replay.Convoy);
+                Assert.Equal(sortie.ObjectiveMet, replay.ObjectiveMet);
                 Assert.Equal(sortie.Battle.Tick, replay.Battle.Tick);
                 if (campaign.FlagshipService > 0)
                     Assert.True(campaign.Service(true));
@@ -38,12 +47,91 @@ namespace FleetProtocol.Simulation.Tests
             }
 
             Assert.Null(campaign.Current);
+            Assert.True(campaign.Controls("C1-01"));
+            Assert.True(campaign.Controls("D2-01"));
             Assert.True(campaign.DeclareFaction("ФЗИ"));
             Assert.False(campaign.DeclareFaction("КЖ"));
             var loaded = new Campaign(campaign.Snapshot());
             Assert.Equal("ФЗИ", loaded.Faction);
             Assert.Equal("Контр-адмирал", loaded.Rank);
             Assert.False(loaded.CanLaunch);
+        }
+
+        [Fact]
+        public void DefendingKilEarnsItsRewardAfterATacticalRetreat()
+        {
+            var campaign = new Campaign(new CampaignSave { operation = 2 });
+            var refit = FleetPreparationTests.LoadRefit();
+            Assert.True(refit.TryFit(refit.defaultModuleId, out var factory, out _));
+            var sortie = campaign.Launch(
+                DoctrineProgram.Parse(
+                    "entry supply\nsupply: if ammo-at-most 8 then retreat else attack\nattack: engage 17\nretreat: withdraw"
+                ),
+                factory
+            );
+
+            Finish(sortie);
+
+            Assert.Equal(BattleOutcome.AmberVictory, sortie.Outcome);
+            Assert.True(sortie.ObjectiveMet);
+            Assert.All(sortie.LandingSites, site => Assert.False(site.Captured));
+            Assert.True(campaign.Settle(sortie));
+            Assert.Equal(3, campaign.OperationIndex);
+            Assert.Contains("тактическое поражение", campaign.LastReport);
+        }
+
+        [Fact]
+        public void WinningInOrbitDoesNotSecureTerraceWithoutAllItsLandingSites()
+        {
+            var campaign = new Campaign(new CampaignSave { operation = 7 });
+            var refit = FleetPreparationTests.LoadRefit();
+            Assert.True(refit.TryFit(refit.defaultModuleId, out var factory, out _));
+            var rapidWithdrawal = DoctrineProgram.Parse(
+                "entry supply\nsupply: if ammo-at-most 10 then retreat else attack\nattack: engage 29\nretreat: withdraw"
+            );
+            var sortie = campaign.Launch(rapidWithdrawal, factory);
+
+            Finish(sortie);
+
+            Assert.Equal(BattleOutcome.BlueVictory, sortie.Outcome);
+            Assert.Contains(sortie.LandingSites, site => !site.Captured);
+            Assert.False(sortie.ObjectiveMet);
+            Assert.True(campaign.Settle(sortie));
+            Assert.Equal(7, campaign.OperationIndex);
+            Assert.False(new Campaign(campaign.Snapshot()).Controls("D2-01"));
+        }
+
+        [Fact]
+        public void LandingContinuesAfterTheDefendingFleetWithdraws()
+        {
+            var campaign = new Campaign(new CampaignSave { operation = 2 });
+            var sortie = campaign.Launch(
+                DoctrineProgram.Parse("entry retreat\nretreat: withdraw"),
+                null
+            );
+            while (sortie.Outcome == BattleOutcome.InProgress && sortie.Battle.Tick < 900)
+                sortie.Step();
+
+            Assert.Equal(BattleOutcome.AmberVictory, sortie.Outcome);
+            Assert.False(sortie.IsComplete);
+            Assert.False(campaign.Settle(sortie));
+
+            bool sawFlight = false;
+            while (!sortie.IsComplete && sortie.Battle.Tick < 3600)
+            {
+                sortie.Step();
+                sawFlight |= sortie.Battle.Ships.Any(ship => ship.IsLandingCraft);
+            }
+            Assert.True(sawFlight);
+            Assert.True(sortie.IsComplete);
+            Assert.True(campaign.Settle(sortie));
+        }
+
+        private static void Finish(SkirmishScenario sortie)
+        {
+            for (int i = 0; i < 3600 && !sortie.IsComplete; i++)
+                sortie.Step();
+            Assert.True(sortie.IsComplete);
         }
 
         [Fact]

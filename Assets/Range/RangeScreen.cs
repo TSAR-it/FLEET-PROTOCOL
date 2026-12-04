@@ -43,13 +43,13 @@ namespace FleetProtocol.Range
         private bool preparing;
         private bool combat;
         private BattleSimulation Battle => combat ? skirmish.Battle : scenario.Battle;
-        private bool Running =>
-            combat ? skirmish.Outcome == BattleOutcome.InProgress : Battle.Tick < RangeTicks;
+        private bool Running => combat ? !skirmish.IsComplete : Battle.Tick < RangeTicks;
         private RangePlot plot;
         private ScrollView contactLog;
         private Label emptyLog;
         private Label elapsed;
         private Label status;
+        private Label objectiveStatus;
         private Label impacts;
         private Label collisions;
         private GameObject interfaceHost;
@@ -185,6 +185,7 @@ namespace FleetProtocol.Range
             AddLabel(legend, "range-blue", "●  Синий флот");
             AddLabel(legend, "range-amber", "●  Янтарный флот");
             radarLegend = AddLabel(legend, "range-radar", "◇  Радар");
+            objectiveStatus = AddLabel(field, "range-objective", "");
             plot = new RangePlot();
             plot.AddToClassList("range-plot");
             field.Add(plot);
@@ -426,6 +427,31 @@ namespace FleetProtocol.Range
                     }
                 : Running ? "Прогон идёт"
                 : "Прогон завершён";
+            bool showLanding = combat && skirmish.LandingSites.Count > 0;
+            ConvoyStatus convoy = combat ? skirmish.Convoy : ConvoyStatus.None;
+            objectiveStatus.style.display =
+                showLanding || convoy != ConvoyStatus.None ? DisplayStyle.Flex : DisplayStyle.None;
+            if (convoy != ConvoyStatus.None)
+            {
+                objectiveStatus.text = convoy switch
+                {
+                    ConvoyStatus.Charging => "Конвой · набор заряда в варп-зоне",
+                    ConvoyStatus.Escaped => "Конвой эвакуирован · задача выполнена",
+                    ConvoyStatus.Destroyed => "Конвой уничтожен · задача сорвана",
+                    ConvoyStatus.Disabled => "Конвой обездвижен · задача сорвана",
+                    _ => "Конвой движется к синей варп-зоне",
+                };
+            }
+            else if (showLanding)
+            {
+                int captured = skirmish.LandingSites.Count(site => site.Captured);
+                string task = skirmish.IsDefendingLanding ? "Оборона объектов" : "Высадка";
+                objectiveStatus.text = skirmish.IsComplete
+                    ? skirmish.ObjectiveMet
+                        ? "Стратегическая цель выполнена"
+                        : "Стратегическая цель сорвана"
+                    : $"{task} · Захвачено {captured}/{skirmish.LandingSites.Count}";
+            }
             ownStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             radarLegend.style.display =
                 combat && !observation.IsGlobal ? DisplayStyle.Flex : DisplayStyle.None;
@@ -455,9 +481,11 @@ namespace FleetProtocol.Range
                     ? ""
                     : string.Join(
                         "\n",
-                        observation.OwnShips.Select(ship =>
-                            $"{plot.HullName(ship.Id)}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
-                        )
+                        observation
+                            .OwnShips.Where(ship => !ship.IsLandingCraft)
+                            .Select(ship =>
+                                $"{plot.HullName(ship.Id)}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
+                            )
                     );
             }
             if (campaignOperation && !preparing && !confirmExit)
@@ -486,10 +514,18 @@ namespace FleetProtocol.Range
                 : null;
             requestedObserverId = observation?.Observer?.Id;
             plot.Observation = observation;
+            plot.LandingSites = combat ? skirmish.LandingSites : System.Array.Empty<LandingSite>();
+            plot.DefendingSites = combat && skirmish.IsDefendingLanding;
         }
 
         private void RegisterSensorEvents(CombatObservation previous)
         {
+            if (skirmish.SurrenderedFleet.HasValue)
+                RegisterEvent(
+                    skirmish.SurrenderedFleet == SkirmishScenario.Blue
+                        ? "Синий флот капитулировал"
+                        : "Янтарный флот капитулировал"
+                );
             if (observation.IsSpectating && !previous.IsSpectating)
                 RegisterEvent("Флагман уничтожен. Доступен обзор всего поля боя.");
             else if (observation.IsGlobal && !previous.IsGlobal)

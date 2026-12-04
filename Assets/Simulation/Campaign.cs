@@ -11,7 +11,10 @@ namespace FleetProtocol.Simulation
             string brief,
             int enemyRounds,
             int formation,
-            int reward
+            int reward,
+            LandingPlan landing = null,
+            string controlTarget = null,
+            bool escortConvoy = false
         )
         {
             System = system;
@@ -20,12 +23,19 @@ namespace FleetProtocol.Simulation
             EnemyRounds = enemyRounds;
             Formation = formation;
             Reward = reward;
+            Landing = landing;
+            ControlTarget = controlTarget;
+            EscortConvoy = escortConvoy;
         }
 
         public string System { get; }
         public string Name { get; }
         public string Brief { get; }
         public int Reward { get; }
+        public string ControlTarget { get; }
+        internal bool EscortConvoy { get; }
+        public bool RequiresLandingCarrier => Landing?.Fleet == SkirmishScenario.Blue;
+        internal LandingPlan Landing { get; }
         internal int EnemyRounds { get; }
         internal int Formation { get; }
     }
@@ -41,6 +51,7 @@ namespace FleetProtocol.Simulation
         public string faction = "";
         public string report = "";
         public CampaignReplay lastReplay;
+        public string[] controlledSystems = Array.Empty<string>();
     }
 
     [Serializable]
@@ -55,7 +66,7 @@ namespace FleetProtocol.Simulation
         public string module;
 
         public bool Available =>
-            version == 1
+            (version == 1 || version == 2)
             && ticks > 0
             && operation >= 0
             && operation < Campaign.Operations.Count
@@ -81,7 +92,8 @@ namespace FleetProtocol.Simulation
                     weapon,
                     Campaign.Operations[operation],
                     flagship,
-                    escort
+                    escort,
+                    configureObjectives: version >= 2
                 );
             }
             catch (FormatException)
@@ -123,10 +135,16 @@ namespace FleetProtocol.Simulation
                     new CampaignOperation(
                         "A2-01",
                         "Щит окраины",
-                        "Остановите ударную группу ФЗИ у населённых орбит Киля.",
+                        "Защитите Киль-Прайм и орбитальную станцию. Перехватите десант ФЗИ до того, как он захватит оба объекта.",
                         2,
                         1,
-                        190
+                        190,
+                        new LandingPlan(
+                            4,
+                            SkirmishScenario.Amber,
+                            new LandingTarget("Киль-Прайм", -25, -12, 15),
+                            new LandingTarget("Киль / Орбитальная станция", -28, 15, 6)
+                        )
                     ),
                     new CampaignOperation(
                         "B3-01",
@@ -139,10 +157,11 @@ namespace FleetProtocol.Simulation
                     new CampaignOperation(
                         "C3-01",
                         "Сомнительный союз",
-                        "Откройте коридор для отхода конвоя у границы повстанцев.",
+                        "Сопроводите союзный транспорт до синей варп-зоны у границы повстанцев. Успех фиксируется после выхода транспорта.",
                         2,
                         1,
-                        210
+                        210,
+                        escortConvoy: true
                     ),
                     new CampaignOperation(
                         "B2-01",
@@ -155,18 +174,27 @@ namespace FleetProtocol.Simulation
                     new CampaignOperation(
                         "C2-01",
                         "Переход",
-                        "Откройте маршрут через Корон к Зениту.",
+                        "Откройте маршрут через Корон. Устраните оборону необитаемого Зенита, чтобы взять систему.",
                         2,
                         0,
-                        230
+                        230,
+                        controlTarget: "C1-01"
                     ),
                     new CampaignOperation(
                         "D2-01",
                         "Первая богатая земля",
-                        "У Террасы флот КЖ защищает собственных жителей. Адриана выходит на связь.",
+                        "У Террасы Адриана выходит на связь. Выиграйте бой и высадите десант на обе населённые планеты и станцию.",
                         2,
                         1,
-                        240
+                        240,
+                        new LandingPlan(
+                            2,
+                            SkirmishScenario.Blue,
+                            new LandingTarget("Терраса-Прайм", 19, -15, 11),
+                            new LandingTarget("Терраса III", 21, 14, 7),
+                            new LandingTarget("Терраса / Орбитальная станция", 26, 0, 4)
+                        ),
+                        controlTarget: "D2-01"
                     ),
                     new CampaignOperation(
                         "D1-01",
@@ -246,7 +274,14 @@ namespace FleetProtocol.Simulation
             FlagshipHull == 0 ? FlagshipReplacement : (FlagshipCapacity - FlagshipHull + 1) / 2;
         public int EscortService =>
             EscortHull == 0 ? EscortReplacement : (EscortCapacity - EscortHull + 1) / 2;
-        public bool CanLaunch => Current != null && FlagshipHull > 0 && active == null;
+        public bool CanLaunch =>
+            Current != null
+            && FlagshipHull > 0
+            && active == null
+            && (!Current.RequiresLandingCarrier || EscortHull > 0);
+
+        public bool Controls(string systemId) =>
+            Array.IndexOf(state.controlledSystems, systemId) >= 0;
 
         public CampaignSave Snapshot() => Copy(state);
 
@@ -269,7 +304,7 @@ namespace FleetProtocol.Simulation
                 throw new InvalidOperationException("Кампания не готова к вылету.");
             activeReplay = new CampaignReplay
             {
-                version = 1,
+                version = 2,
                 operation = OperationIndex,
                 flagship = state.flagship,
                 escort = state.escort,
@@ -288,22 +323,36 @@ namespace FleetProtocol.Simulation
 
         public bool Settle(SkirmishScenario battle)
         {
-            if (battle == null || battle != active || battle.Outcome == BattleOutcome.InProgress)
+            if (battle == null || battle != active || !battle.IsComplete)
                 return false;
 
             var operation = Current;
-            bool victory = battle.Outcome == BattleOutcome.BlueVictory;
+            bool victory = battle.ObjectiveMet;
             state.flagship = battle.SurvivingHull(SkirmishScenario.BlueFlagshipId);
             state.escort = battle.SurvivingHull(2);
             int payout = victory ? operation.Reward : 45;
             state.credits = Math.Min(999999, state.credits + payout);
             int recovery = Math.Max(0, FlagshipService + EscortService - state.credits);
             state.credits += recovery;
+            string tactical =
+                battle.Outcome == BattleOutcome.BlueVictory ? "тактическая победа"
+                : battle.Outcome == BattleOutcome.AmberVictory ? "тактическое поражение"
+                : "обе стороны выбыли";
             state.report =
-                $"{operation.Name} · {(victory ? "задача выполнена" : "операция сорвана")} · +{payout} кр."
+                $"{operation.Name} · {(victory ? "задача выполнена" : "операция сорвана")} · {tactical} · +{payout} кр."
                 + (recovery > 0 ? $" · помощь верфи +{recovery} кр." : "");
             if (victory)
+            {
+                if (operation.ControlTarget != null && !Controls(operation.ControlTarget))
+                {
+                    var controlled = new List<string>(state.controlledSystems)
+                    {
+                        operation.ControlTarget,
+                    };
+                    state.controlledSystems = controlled.ToArray();
+                }
                 state.operation++;
+            }
             activeReplay.ticks = battle.Battle.Tick;
             state.lastReplay = activeReplay;
             active = null;
@@ -336,6 +385,10 @@ namespace FleetProtocol.Simulation
                 faction = saved.faction,
                 report = saved.report ?? "",
                 lastReplay = saved.lastReplay,
+                controlledSystems =
+                    saved.controlledSystems == null
+                        ? Array.Empty<string>()
+                        : (string[])saved.controlledSystems.Clone(),
             };
     }
 }

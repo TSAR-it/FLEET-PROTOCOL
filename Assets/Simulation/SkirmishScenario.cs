@@ -37,6 +37,8 @@ namespace FleetProtocol.Simulation
         private const int FireInterval = 36;
 
         public const int BlueFlagshipId = 1;
+        public const int ConvoyId = 7;
+        public const int FirstLandingCraftId = 100;
 
         private readonly CombatSensors sensors = new CombatSensors();
         private readonly List<WarpSignal> warpSignals = new List<WarpSignal>();
@@ -44,6 +46,9 @@ namespace FleetProtocol.Simulation
 
         private readonly DoctrineProgram commandProgram;
         private readonly WeaponFit flagshipWeapon;
+        private readonly PlanetaryLanding landing;
+        private readonly ConvoyEscort convoy;
+        private readonly bool allowSurrender;
         private readonly List<DoctrineTrace> decisions = new List<DoctrineTrace>();
 
         public SkirmishScenario(DoctrineProgram doctrine = null, WeaponFit weapon = null)
@@ -54,12 +59,16 @@ namespace FleetProtocol.Simulation
             WeaponFit weapon,
             CampaignOperation operation,
             int flagship,
-            int escort
+            int escort,
+            bool configureObjectives = true
         )
         {
             commandProgram = doctrine ?? DoctrineProgram.Assault;
             flagshipWeapon = weapon;
             Battle = new BattleSimulation();
+            allowSurrender = configureObjectives && operation != null;
+            if (configureObjectives && operation?.Landing != null)
+                landing = new PlanetaryLanding(operation.Landing);
             Decisions = decisions.AsReadOnly();
             AddCrew(BlueFlagshipId, Blue, -42, -8, Campaign.FlagshipCapacity, 12, flagship);
             if (escort > 0)
@@ -68,18 +77,29 @@ namespace FleetProtocol.Simulation
             int formation = operation?.Formation ?? 0;
             AddCrew(3, Amber, 42, -8 - formation * 2, 108, rounds);
             AddCrew(4, Amber, 47, 8 + formation * 3, 102, rounds);
+            if (configureObjectives && operation?.EscortConvoy == true)
+                convoy = new ConvoyEscort(Battle);
             sensors.Sweep(Battle);
         }
 
         public int SurvivingHull(int id)
         {
             var crew = crews.FirstOrDefault(candidate => candidate.Ship.Id == id);
-            return crew == null ? 0 : (int)MathF.Ceiling(crew.Ship.Systems.Hull);
+            return crew == null || crew.Surrendered
+                ? 0
+                : (int)MathF.Ceiling(crew.Ship.Systems.Hull);
         }
 
         public BattleSimulation Battle { get; }
         public IReadOnlyList<DoctrineTrace> Decisions { get; }
         public BattleOutcome Outcome { get; private set; }
+        public bool IsComplete { get; private set; }
+        public bool ObjectiveMet { get; private set; }
+        public ConvoyStatus Convoy => convoy?.Status ?? ConvoyStatus.None;
+        public bool IsDefendingLanding => landing?.AttackingFleet == Amber;
+        public IReadOnlyList<LandingSite> LandingSites =>
+            landing?.Sites ?? Array.Empty<LandingSite>();
+        public int? SurrenderedFleet { get; private set; }
         public bool FlagshipDestroyed { get; private set; }
         public int EvacuatedCount => crews.Count(crew => crew.Evacuated);
 
@@ -105,11 +125,14 @@ namespace FleetProtocol.Simulation
 
         public void Step()
         {
-            if (Outcome != BattleOutcome.InProgress)
+            if (IsComplete)
                 return;
 
             decisions.Clear();
             warpSignals.Clear();
+            SurrenderedFleet = null;
+            landing?.Prepare(Battle);
+            convoy?.Prepare(Battle);
             foreach (Combatant crew in crews)
             {
                 if (crew.Active)
@@ -117,6 +140,8 @@ namespace FleetProtocol.Simulation
             }
 
             Battle.Step();
+            landing?.Resolve(Battle);
+            convoy?.Resolve(Battle);
             FlagshipDestroyed |= Battle.DestroyedShips.Any(ship => ship.Id == BlueFlagshipId);
 
             foreach (Combatant crew in crews)
@@ -128,13 +153,32 @@ namespace FleetProtocol.Simulation
             if (Battle.Tick % BattleSimulation.TicksPerSecond == 0)
                 sensors.Sweep(Battle);
 
-            bool blueActive = Battle.Ships.Any(ship => ship.Fleet == Blue);
-            bool amberActive = Battle.Ships.Any(ship => ship.Fleet == Amber);
-            if (!blueActive || !amberActive)
-                Outcome =
-                    blueActive ? BattleOutcome.BlueVictory
-                    : amberActive ? BattleOutcome.AmberVictory
-                    : BattleOutcome.MutualLoss;
+            if (Outcome == BattleOutcome.InProgress)
+            {
+                if (allowSurrender)
+                    ResolveSurrender();
+
+                bool blueActive = crews.Any(crew => crew.Active && crew.Ship.Fleet == Blue);
+                bool amberActive = crews.Any(crew => crew.Active && crew.Ship.Fleet == Amber);
+                if (!blueActive || !amberActive)
+                    Outcome =
+                        blueActive ? BattleOutcome.BlueVictory
+                        : amberActive ? BattleOutcome.AmberVictory
+                        : BattleOutcome.MutualLoss;
+            }
+
+            IsComplete =
+                Outcome != BattleOutcome.InProgress
+                && (landing == null || !landing.HasPending(Battle))
+                && convoy?.IsActive != true;
+            if (IsComplete)
+            {
+                ObjectiveMet =
+                    convoy != null ? convoy.Status == ConvoyStatus.Escaped
+                    : IsDefendingLanding ? !landing.AllCaptured
+                    : Outcome == BattleOutcome.BlueVictory
+                        && (landing == null || landing.AllCaptured);
+            }
         }
 
         private void AddCrew(
@@ -185,10 +229,18 @@ namespace FleetProtocol.Simulation
             crew.LastNode = decision.NodeId;
             crew.Withdrawing = decision.Order == DoctrineOrder.Withdraw;
 
+            Vector2? staging = landing?.StagingPoint(ship);
+            bool delivering =
+                staging.HasValue
+                && (Outcome != BattleOutcome.InProgress || (target == null && !crew.Withdrawing));
+            if (delivering)
+                crew.Withdrawing = false;
+
             bool engaging = decision.Order == DoctrineOrder.Engage;
             bool holding = decision.Order == DoctrineOrder.Hold;
             Vector2 objective =
-                crew.Withdrawing && canWithdraw ? WarpZone(ship.Fleet)
+                delivering ? staging.Value
+                : crew.Withdrawing && canWithdraw ? WarpZone(ship.Fleet)
                 : holding ? crew.StartPosition
                 : target != null && (engaging || crew.Withdrawing) ? target.Motion.Position
                 : new Vector2(0, crew.StartPosition.Y);
@@ -196,7 +248,7 @@ namespace FleetProtocol.Simulation
             float distance = offset.Length();
 
             float desiredSpeed =
-                (crew.Withdrawing && canWithdraw) || holding
+                delivering || (crew.Withdrawing && canWithdraw) || holding
                     ? MathF.Min(7, distance)
                     : Math.Clamp(
                         (
@@ -272,16 +324,24 @@ namespace FleetProtocol.Simulation
         {
             ShipBody nearest = null;
             float best = float.PositiveInfinity;
+            bool intercept = landing != null && ship.Fleet != landing.AttackingFleet;
             foreach (ShipBody candidate in Battle.Ships)
             {
+                if (
+                    ship.Fleet == candidate.Fleet
+                    || VisualContacts.Level(ship, candidate) < VisualLevel.Identified
+                )
+                    continue;
+
                 float distance = Vector2.DistanceSquared(
                     ship.Motion.Position,
                     candidate.Motion.Position
                 );
+                bool priority = intercept && candidate.IsLandingCraft;
+                bool currentPriority = intercept && nearest?.IsLandingCraft == true;
                 if (
-                    ship.Fleet != candidate.Fleet
-                    && distance < best
-                    && VisualContacts.Level(ship, candidate) >= VisualLevel.Identified
+                    (priority && !currentPriority)
+                    || (priority == currentPriority && distance < best)
                 )
                 {
                     nearest = candidate;
@@ -289,6 +349,39 @@ namespace FleetProtocol.Simulation
                 }
             }
             return nearest;
+        }
+
+        private void ResolveSurrender()
+        {
+            for (int fleet = Blue; fleet <= Amber; fleet++)
+            {
+                if (!crews.Any(crew => crew.Active && crew.Ship.Fleet != fleet))
+                    continue;
+
+                var remaining = crews
+                    .Where(crew => crew.Active && crew.Ship.Fleet == fleet)
+                    .ToArray();
+                if (
+                    remaining.Length == 0
+                    || remaining.Any(crew =>
+                        !crew.Withdrawing
+                        || crew.Ship.Systems.MainDriveAvailable
+                        || (crew.Ship.Systems.Rounds > 0 && !crew.WeaponDestroyed)
+                    )
+                    || (landing?.AttackingFleet == fleet && landing.HasPending(Battle))
+                    || (fleet == Blue && convoy?.IsActive == true)
+                )
+                    continue;
+
+                // Both prototype fleet policies accept a full surrender without demanding a payment.
+                SurrenderedFleet = fleet;
+                foreach (Combatant crew in remaining)
+                {
+                    crew.Surrendered = true;
+                    Battle.RemoveShip(crew.Ship);
+                }
+                return;
+            }
         }
 
         private void AdvanceEvacuation(Combatant crew)
@@ -320,7 +413,8 @@ namespace FleetProtocol.Simulation
             internal bool Withdrawing { get; set; }
             internal bool WeaponDestroyed { get; set; }
             internal bool Evacuated { get; set; }
-            internal bool Active => !Evacuated && !Ship.Systems.Destroyed;
+            internal bool Surrendered { get; set; }
+            internal bool Active => !Evacuated && !Surrendered && !Ship.Systems.Destroyed;
         }
     }
 }

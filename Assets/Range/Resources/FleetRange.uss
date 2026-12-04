@@ -349,3 +349,9 @@
     flex-grow: 1;
     margin-left: 12px;
 }
+
+.range-objective {
+    color: #b7dafa;
+    white-space: normal;
+    margin: 0 5px 4px;
+}

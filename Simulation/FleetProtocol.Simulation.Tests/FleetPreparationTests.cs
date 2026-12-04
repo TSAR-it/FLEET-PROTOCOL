@@ -69,7 +69,7 @@ namespace FleetProtocol.Simulation.Tests
             Assert.Equal(BattleOutcome.AmberVictory, scenario.Outcome);
         }
 
-        private static FlagshipRefit LoadRefit()
+        internal static FlagshipRefit LoadRefit()
         {
             using var document = JsonDocument.Parse(
                 File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "tactical-roster.json"))

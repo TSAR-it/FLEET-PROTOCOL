@@ -24,9 +24,15 @@ namespace FleetProtocol.Range
 
         public FlagshipRefit Refit => art.Refit;
 
-        public string HullName(int shipId) => art.NameOf(shipId);
+        public string HullName(int shipId) =>
+            shipId == SkirmishScenario.ConvoyId ? "Конвой"
+            : shipId >= SkirmishScenario.FirstLandingCraftId ? "Десантный аппарат"
+            : art.NameOf(shipId);
 
         public CombatObservation Observation { get; set; }
+        public IReadOnlyList<LandingSite> LandingSites { get; set; } =
+            System.Array.Empty<LandingSite>();
+        public bool DefendingSites { get; set; }
 
         public RangePlot()
         {
@@ -85,6 +91,19 @@ namespace FleetProtocol.Range
                 Axis
             );
 
+            foreach (LandingSite site in LandingSites)
+            {
+                Vector2 position = Project(site.Position);
+                Color defender = DefendingSites ? Blue : Amber;
+                Color attacker = DefendingSites ? Amber : Blue;
+                Color color =
+                    site.Captured ? attacker
+                    : site.Contested ? Shot
+                    : defender;
+                Ring(painter, position, 11, color);
+                Ring(painter, position, 6, color);
+            }
+
             if (Observation != null)
             {
                 painter.strokeColor = Blue;
@@ -117,7 +136,9 @@ namespace FleetProtocol.Range
                 foreach (VisibleShip enemy in Observation.Enemies)
                 {
                     Vector2 position = Project(enemy.Position);
-                    if (enemy.Level == VisualLevel.Bearing)
+                    if (enemy.IsLandingCraft)
+                        DrawLandingCraft(painter, position, enemy.Heading, enemyColor);
+                    else if (enemy.Level == VisualLevel.Bearing)
                     {
                         if (art.Bearing != null)
                             TacticalArt.DrawImage(
@@ -174,7 +195,9 @@ namespace FleetProtocol.Range
             {
                 Vector2 position = Project(ship.Motion.Position);
                 Color color = ship.Fleet == SkirmishScenario.Blue ? Blue : Amber;
-                if (
+                if (ship.IsLandingCraft)
+                    DrawLandingCraft(painter, position, ship.Motion.Heading, color);
+                else if (
                     Observation != null
                     && art.DrawHull(
                         context,
@@ -268,6 +291,24 @@ namespace FleetProtocol.Range
                 if (combatEffects && frame != null)
                     TacticalArt.DrawImage(context, frame, position, 34, Vector2.down);
             }
+        }
+
+        private static void DrawLandingCraft(
+            Painter2D painter,
+            Vector2 center,
+            float heading,
+            Color color
+        )
+        {
+            var forward = new Vector2(Mathf.Cos(heading), -Mathf.Sin(heading));
+            var wing = new Vector2(-forward.y, forward.x);
+            painter.lineWidth = 1.5f;
+            painter.strokeColor = color;
+            painter.BeginPath();
+            painter.MoveTo(center - forward * 3 + wing * 3);
+            painter.LineTo(center + forward * 5);
+            painter.LineTo(center - forward * 3 - wing * 3);
+            painter.Stroke();
         }
 
         private static void DrawShip(
