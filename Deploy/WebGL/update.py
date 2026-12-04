@@ -122,10 +122,22 @@ def main():
         "tag": tag, "sha256": sha256, "build_url": build_url,
         "release_url": release["html_url"],
     }, indent=2) + "\n"
-    entry = (
-        '<!doctype html><meta charset="utf-8"><title>Fleet Protocol</title>'
-        f'<meta http-equiv="refresh" content="0;url={html.escape(build_url)}">'
-        f'<a href="{html.escape(build_url)}">Fleet Protocol {html.escape(tag)}</a>\n'
+    entry = (destination / "index.html").read_text(encoding="utf-8")
+    # Keep the player page URL stable so Unity can find the same browser save.
+    # The base URL keeps all build resources tied to one immutable release.
+    entry, head_count = re.subn(
+        r"<head(?:\s[^>]*)?>",
+        lambda head: f'{head[0]}<base href="{html.escape(build_url)}">',
+        entry,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    if head_count != 1:
+        raise ValueError("Unity WebGL entry point is missing its head element")
+    entry = entry.replace(
+        'streamingAssetsUrl: "StreamingAssets"',
+        f'streamingAssetsUrl: "{build_url}StreamingAssets"',
+        1,
     )
     for path, content in ((public / "index.html", entry), (public / "version.json", manifest)):
         if not path.exists() or path.read_text(encoding="utf-8") != content:
