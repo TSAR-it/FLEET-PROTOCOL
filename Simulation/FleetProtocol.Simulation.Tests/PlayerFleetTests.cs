@@ -101,6 +101,78 @@ namespace FleetProtocol.Simulation.Tests
             Assert.True(campaign.CanLaunch);
         }
 
+        [Fact]
+        public void CampaignFromShipyardToFactionChoiceUsesThePlayerFleet()
+        {
+            var catalog = LoadCatalog();
+            var campaign = new Campaign(catalog: catalog);
+            Assert.Empty(campaign.BuyShip("P-C10-02-01"));
+            Assert.Empty(campaign.SetDeployed(campaign.Fleet.Last().id, true));
+
+            for (int mission = 0; mission < Campaign.Operations.Count; mission++)
+            {
+                foreach (var ship in campaign.Fleet.Where(ship => ship.deployed))
+                {
+                    if (ship.destroyedWeapon)
+                    {
+                        var replacement = campaign
+                            .Model(ship.variant)
+                            .refit.modules.First(module =>
+                                module.market || campaign.Modules(module.id) > 0
+                            );
+                        if (campaign.Modules(replacement.id) == 0)
+                            Assert.Empty(campaign.BuyModule(ship.id, replacement.id));
+                        Assert.Empty(campaign.EquipModule(ship.id, replacement.id));
+                    }
+                    Assert.Empty(campaign.RepairShip(ship.id));
+                    Assert.Empty(campaign.Resupply(ship.id));
+                }
+
+                Assert.Empty(
+                    campaign.SaveDoctrine(
+                        mission == 2
+                            ? "entry attack\nattack: engage 18"
+                            : DoctrineProgram.AssaultText
+                    )
+                );
+                var battle = campaign.LaunchFleet();
+                for (int step = 0; step < 3600 && !battle.IsComplete; step++)
+                    battle.Step();
+                Assert.True(
+                    battle.IsComplete && battle.ObjectiveMet,
+                    Campaign.Operations[mission].Name
+                );
+                Assert.True(campaign.Settle(battle));
+                campaign = new Campaign(RoundTrip(campaign.Snapshot()), catalog);
+                if (campaign.OperationIndex == 3)
+                {
+                    var frigate = campaign.Fleet.FirstOrDefault(ship =>
+                        campaign.Model(ship.variant).shipClass == "Фрегат"
+                    );
+                    if (frigate != null)
+                        Assert.Empty(campaign.SetDeployed(frigate.id, true));
+                }
+                if (
+                    campaign.OperationIndex == 7
+                    && !campaign.Fleet.Any(ship =>
+                        ship.deployed && campaign.Model(ship.variant).landing
+                    )
+                )
+                {
+                    Assert.Empty(campaign.BuyShip("P-C03-02-01"));
+                    Assert.Empty(campaign.SetDeployed(campaign.Fleet.Last().id, true));
+                }
+                if (campaign.Flagship == 0)
+                {
+                    Assert.Empty(campaign.BuyShip("P-C10-02-01"));
+                    Assert.Empty(campaign.SetDeployed(campaign.Fleet.Last().id, true));
+                }
+            }
+
+            Assert.True(campaign.Controls("D2-01"));
+            Assert.True(campaign.DeclareFaction("ФЗИ"));
+        }
+
         private static readonly JsonSerializerOptions Fields = new JsonSerializerOptions
         {
             IncludeFields = true,
