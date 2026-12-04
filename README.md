@@ -17,11 +17,12 @@ WebGL ZIP archives to the matching GitHub Release in each repository.
 
 ## Offline campaign draft
 
-The game opens on the 512-system starmap. Start the current operation from
-the briefing, edit its doctrine, fit the flagship, and run the battle.
-Victory advances the campaign. Hull losses and credits carry over into
-the next operation. The shipyard repairs or replaces ships. Finishing the
-last operation unlocks the faction choice.
+The campaign opens on the 512-system starmap. **Флот** configures the launch
+roster, flagship, formation lane, and installed weapon. **Верфь** buys hulls
+from the Liore selection, buys replacement weapons, repairs armor and hull, and
+replenishes ammunition. **FPGraph** edits the fleet doctrine as a node graph or
+text. **Карта** returns to the operation briefing. Victory or a successful
+strategic objective advances the campaign toward the final faction choice.
 
 The game stores campaign progress and the most recent replay in this
 browser. The replay starts with global visibility and supports historical
@@ -82,6 +83,19 @@ area and refresh once per second. The map and log show observed ship
 destruction and warp departures. After flagship destruction the battle continues under doctrine with a
 read-only global view. The player can see the available observations of any
 surviving ship from either side.
+
+## Fleet catalog
+
+Regenerate the playable Liore selection from the project ship catalog.
+
+```sh
+python3 Tools/import_fleet_catalog.py FLEET_PROTOCOL_Ships_v2.3.json
+```
+
+Campaign prices use one draft credit for each started thousand catalog
+credits. Hull, armor, mass, and ammunition values use the simulation's
+normalized scale. The starting fleet retains its inherited ships and
+has a gifted frigate in reserve.
 
 ## Operation preparation
 
