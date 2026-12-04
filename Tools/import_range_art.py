@@ -48,10 +48,67 @@ def png(archive, path, width, height):
     return data
 
 
+def index_by_id(rows, label, key="id"):
+    result = {row[key]: row for row in rows}
+    if len(result) != len(rows):
+        raise ValueError(f"Duplicate {label} ID")
+    return result
+
+
+def audit(catalog, manifest, hardpoints, archive, models):
+    variants = index_by_id(catalog["ship_variants"], "factory variant")
+    modules = index_by_id(catalog["modules"], "module")
+    yards = index_by_id(catalog["yard_assortments"], "yard", "yard_id")
+    art_slots = hardpoints["by_factory_variant"]
+    if set(manifest["hulls"]) != models.keys() or art_slots.keys() != variants.keys():
+        raise ValueError("Hull or factory variant IDs do not cover the catalog")
+
+    for model_id, model in models.items():
+        hull = manifest["hulls"][model_id]
+        if hull["name"] != model["name"] or set(hull["inventory_variant_ids"]) != set(model["variant_ids"]):
+            raise ValueError(f"{model_id} has mismatched art metadata")
+        for variant_id in model["variant_ids"]:
+            if variants.get(variant_id, {}).get("model_id") != model_id:
+                raise ValueError(f"{variant_id} is assigned to the wrong model")
+        archive.getinfo(hull["png"])
+
+    hardpoint_count = 0
+    for variant_id, variant in variants.items():
+        if variant["model_id"] not in models:
+            raise ValueError(f"{variant_id} has an unknown model")
+        slots = index_by_id(variant["slots"], "slot")
+        factory_art = art_slots[variant_id]
+        external = index_by_id(factory_art["slots"], "hardpoint", "slot_id")
+        if set(external) != {slot_id for slot_id, slot in slots.items() if slot["placement"] == "external"}:
+            raise ValueError(f"{variant_id} has a missing or unexpected hardpoint")
+        hardpoint_count += len(external)
+        archive.getinfo(factory_art["pads"]["png"])
+        archive.getinfo(factory_art["guides"]["png"])
+        has_antenna = False
+        for slot_id, slot in slots.items():
+            module_id = slot["default_module_id"]
+            if module_id is None and not slot["fixed"]:
+                continue
+            module = modules.get(module_id)
+            if module is None or module["rank"] != slot["rank"] or module["placement"] != slot["placement"]:
+                raise ValueError(f"{slot_id} has an incompatible default module")
+            if slot["fixed"] and module["kind"] == "COM":
+                has_antenna = True
+        if not has_antenna:
+            raise ValueError(f"{variant_id} has no factory communications antenna")
+
+    for yard_id, yard in yards.items():
+        if set(yard["ship_variant_ids"]) - variants.keys() or set(yard["module_ids"]) - modules.keys():
+            raise ValueError(f"{yard_id} references unknown stock")
+    print(f"Verified {len(models)} hulls, {len(variants)} factory variants, "
+          f"{hardpoint_count} hardpoints and {len(yards)} yards.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
     parser.add_argument("sprites", type=Path)
+    parser.add_argument("--audit-only", action="store_true", help="Validate the full catalogs without importing files")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     output = root / "Assets/Range/Resources/TacticalArt"
@@ -59,12 +116,17 @@ def main():
     catalog = json.loads(catalog_bytes)
     version = catalog["meta"]["schema_version"]
     sha = hashlib.sha256(catalog_bytes).hexdigest()
-    models = {model["id"]: model for model in catalog["models"]}
+    models = index_by_id(catalog["models"], "model")
 
     with ZipFile(args.sprites) as archive:
         manifest = json.loads(archive.read("sprite_manifest.json"))
-        if (manifest["catalog_version"], manifest["catalog_sha256"]) != (version, sha):
-            raise ValueError("The sprite pack requires a different ship catalog")
+        hardpoints = json.loads(archive.read("hardpoints.json"))
+        for index in (manifest, hardpoints):
+            if (index["catalog_version"], index["catalog_sha256"]) != (version, sha):
+                raise ValueError("The sprite pack requires a different ship catalog")
+        audit(catalog, manifest, hardpoints, archive, models)
+        if args.audit_only:
+            return
         exports = {}
         ships = []
         for slot, model_id in enumerate(ROSTER, start=1):
