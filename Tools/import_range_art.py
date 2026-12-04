@@ -104,6 +104,29 @@ def audit(catalog, manifest, hardpoints, archive, models):
           f"{hardpoint_count} hardpoints and {len(yards)} yards.")
 
 
+def flagship_refit(catalog):
+    variants = index_by_id(catalog["ship_variants"], "factory variant")
+    modules = index_by_id(catalog["modules"], "module")
+    ammo = index_by_id(catalog["ammunition"], "ammunition")
+    slots = variants["K-K04-02-01"]["slots"]
+    slot = next(slot for slot in slots if slot["id"] == "K-K04-02-01-E07")
+    options = []
+    for key in (slot["default_module_id"], "P-III-RAIL", "K-III-ART", "K-II-RAIL"):
+        module = modules[key]
+        params = module["params"]
+        projectile = ammo[params["compatible_ammo_ids"][0]]
+        options.append({
+            "id": key, "rank": module["rank"], "kind": module["kind"],
+            "placement": module["placement"], "mount": params["mount"],
+            "ammo": projectile["id"], "energy": params["energy_per_shot_MJ"],
+        })
+    return {
+        "slotId": slot["id"], "rank": slot["rank"], "kind": slot["required_kind"],
+        "placement": slot["placement"], "mount": slot["required_mount"],
+        "defaultModuleId": slot["default_module_id"], "modules": options,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
@@ -145,7 +168,7 @@ def main():
     output.mkdir(exist_ok=True)
     meta(output, root)
     exports["roster.json"] = (json.dumps(
-        {"catalogVersion": version, "catalogSha256": sha, "ships": ships}, ensure_ascii=False, indent=2
+        {"catalogVersion": version, "catalogSha256": sha, "ships": ships, "refit": flagship_refit(catalog)}, ensure_ascii=False, indent=2
     ) + "\n").encode()
     for name, data in exports.items():
         target = output / name

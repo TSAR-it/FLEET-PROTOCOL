@@ -6,6 +6,11 @@
     <CodeAnalysisRuleSet>../../Assets/Default.ruleset</CodeAnalysisRuleSet>
   </PropertyGroup>
   <ItemGroup>
+    <None
+      Include="../../Assets/Range/Resources/TacticalArt/roster.json"
+      Link="tactical-roster.json"
+      CopyToOutputDirectory="PreserveNewest"
+    />
     <ProjectReference Include="../FleetProtocol.Simulation/FleetProtocol.Simulation.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="xunit" Version="2.9.3" />

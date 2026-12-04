@@ -16,7 +16,9 @@ namespace FleetProtocol.Range
             var roster = Resources.Load<TextAsset>(ResourcePath + "roster");
             if (roster != null)
             {
-                foreach (var ship in JsonUtility.FromJson<Roster>(roster.text).ships)
+                var data = JsonUtility.FromJson<Roster>(roster.text);
+                Refit = data.refit;
+                foreach (var ship in data.ships)
                 {
                     var image = Resources.Load<Sprite>(ResourcePath + ship.modelId);
                     if (image != null)
@@ -28,6 +30,7 @@ namespace FleetProtocol.Range
         }
 
         public Texture2D Bearing { get; }
+        public FleetProtocol.Simulation.FlagshipRefit Refit { get; }
 
         public string NameOf(int shipId) =>
             hulls.TryGetValue(shipId, out Hull hull) ? hull.Name : shipId.ToString("D2");
@@ -78,6 +81,7 @@ namespace FleetProtocol.Range
         private sealed class Roster
         {
             public ShipEntry[] ships = Array.Empty<ShipEntry>();
+            public FleetProtocol.Simulation.FlagshipRefit refit = null;
         }
 
         [Serializable]

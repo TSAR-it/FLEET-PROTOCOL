@@ -24,9 +24,16 @@ namespace FleetProtocol.Simulation
 
         private readonly List<Combatant> crews = new List<Combatant>();
 
-        public SkirmishScenario()
+        private readonly DoctrineProgram commandProgram;
+        private readonly WeaponFit flagshipWeapon;
+        private readonly List<DoctrineTrace> decisions = new List<DoctrineTrace>();
+
+        public SkirmishScenario(DoctrineProgram doctrine = null, WeaponFit weapon = null)
         {
+            commandProgram = doctrine ?? DoctrineProgram.Assault;
+            flagshipWeapon = weapon;
             Battle = new BattleSimulation();
+            Decisions = decisions.AsReadOnly();
             AddCrew(1, Blue, -42, -8, 118, 12);
             AddCrew(2, Blue, -47, 8, 100, 10);
             AddCrew(3, Amber, 42, -8, 108, 2);
@@ -34,6 +41,7 @@ namespace FleetProtocol.Simulation
         }
 
         public BattleSimulation Battle { get; }
+        public IReadOnlyList<DoctrineTrace> Decisions { get; }
         public BattleOutcome Outcome { get; private set; }
         public int EvacuatedCount => crews.Count(crew => crew.Evacuated);
 
@@ -47,6 +55,7 @@ namespace FleetProtocol.Simulation
             if (Outcome != BattleOutcome.InProgress)
                 return;
 
+            decisions.Clear();
             foreach (Combatant crew in crews)
             {
                 if (crew.Active)
@@ -93,19 +102,43 @@ namespace FleetProtocol.Simulation
             systems.BeginTick();
 
             bool canWithdraw = systems.MainDriveAvailable;
-            crew.Withdrawing |= systems.Rounds == 0 || systems.Hull < systems.HullCapacity * 0.32f;
             ShipBody target = FindTarget(ship);
+            var doctrine = ship.Fleet == Blue ? commandProgram : DoctrineProgram.Assault;
+            DoctrineDecision decision = doctrine.Evaluate(
+                target != null,
+                systems.Hull * 100 / systems.HullCapacity,
+                systems.Rounds
+            );
+            if (ship.Fleet == Blue && crew.LastNode != decision.NodeId)
+                decisions.Add(new DoctrineTrace(Battle.Tick, ship.Id, decision));
+            crew.LastNode = decision.NodeId;
+            crew.Withdrawing = decision.Order == DoctrineOrder.Withdraw;
+
+            bool engaging = decision.Order == DoctrineOrder.Engage;
+            bool holding = decision.Order == DoctrineOrder.Hold;
             Vector2 objective =
                 crew.Withdrawing && canWithdraw ? WarpZone(ship.Fleet)
-                : target != null ? target.Motion.Position
-                : new Vector2(0, crew.Lane);
+                : holding ? crew.StartPosition
+                : target != null && (engaging || crew.Withdrawing) ? target.Motion.Position
+                : new Vector2(0, crew.StartPosition.Y);
             Vector2 offset = objective - ship.Motion.Position;
             float distance = offset.Length();
 
             float desiredSpeed =
-                crew.Withdrawing && canWithdraw
+                (crew.Withdrawing && canWithdraw) || holding
                     ? MathF.Min(7, distance)
-                    : Math.Clamp((distance - (target == null ? 0 : 17)) * 0.65f, -2, 8);
+                    : Math.Clamp(
+                        (
+                            distance
+                            - (
+                                target == null ? 0
+                                : engaging ? decision.Distance
+                                : 17
+                            )
+                        ) * 0.65f,
+                        -2,
+                        8
+                    );
             Vector2 direction = distance > 0.001f ? offset / distance : Vector2.Zero;
             Vector2 desiredVelocity = direction * desiredSpeed;
             Vector2 correction = (desiredVelocity - ship.Motion.Velocity) * 1.8f;
@@ -122,12 +155,14 @@ namespace FleetProtocol.Simulation
                     ? ship.Motion.Heading
                     : MathF.Atan2(direction.Y, direction.X);
             Vector2 firingDirection = Vector2.Zero;
+            Vector2 targetOffset =
+                target != null ? target.Motion.Position - ship.Motion.Position : Vector2.Zero;
             bool canAim =
                 target != null
-                && !crew.Withdrawing
-                && distance <= FireRange
+                && (engaging || holding)
+                && targetOffset.LengthSquared() <= FireRange * FireRange
                 && Interception.TryAim(
-                    offset,
+                    targetOffset,
                     target.Motion.Velocity - ship.Motion.Velocity,
                     ArtillerySpeed,
                     out firingDirection
@@ -144,11 +179,16 @@ namespace FleetProtocol.Simulation
                 acceleration += Vector2.Normalize(maneuver) * MathF.Min(2.5f, maneuver.Length());
             Battle.SetThrust(ship, acceleration, maneuverPowered ? angular : 0);
 
+            bool usesRefit = ship.Id == 1 && flagshipWeapon != null;
+            if (usesRefit && systems.Armor(ArmorZone.Bow) == 0)
+                crew.WeaponDestroyed = true;
+
             if (
                 canAim
+                && !crew.WeaponDestroyed
                 && Battle.Tick >= crew.NextShot
                 && MathF.Abs(turn) <= 0.25f
-                && systems.TryFire(10)
+                && systems.TryFire(usesRefit ? flagshipWeapon.ShotPower : 10)
             )
             {
                 Battle.Launch(ship, firingDirection * ArtillerySpeed, 0.12f, 0.65f, 150);
@@ -195,14 +235,16 @@ namespace FleetProtocol.Simulation
             internal Combatant(ShipBody ship)
             {
                 Ship = ship;
-                Lane = ship.Motion.Position.Y;
+                StartPosition = ship.Motion.Position;
             }
 
             internal ShipBody Ship { get; }
-            internal float Lane { get; }
+            internal Vector2 StartPosition { get; }
+            internal string LastNode { get; set; }
             internal int NextShot { get; set; }
             internal WarpDeparture Departure { get; } = new WarpDeparture();
             internal bool Withdrawing { get; set; }
+            internal bool WeaponDestroyed { get; set; }
             internal bool Evacuated { get; set; }
             internal bool Active => !Evacuated && !Ship.Systems.Destroyed;
         }

@@ -55,6 +55,31 @@ dotnet run --project Simulation/FleetProtocol.Range -- --skirmish
 The P1 scenario uses preset fleets and provisional balance values. The backend
 API currently records P0. The P1 scenario runs locally in the game and runner.
 
+## Operation preparation
+
+Open **Бой P1** to prepare a fleet. Select **Сближение** or **Дальний бой**,
+edit the doctrine, configure the flagship's mandatory bow slot, and select
+**Начать операцию**. The combat log records the selected graph node and order
+when a ship changes its decision. After the battle, **Подготовка** returns to
+the setup screen.
+
+The first FPGraph text format uses one entry, named nodes, `if … then … else …`
+branches, and `advance`, `engage <distance>`, `hold`, and `withdraw` actions.
+Conditions read identified contacts, a ship's own ammunition count, and hull
+percentage. The validator rejects unknown references, cycles and invalid
+arguments before the run. The fitting screen validates rank, functional type,
+placement and mounting against the selected catalog slot. A compatible gun
+changes energy consumption and its associated ammunition.
+
+To validate or refresh the tactical resources from a matching source pair:
+
+```sh
+python3 Tools/import_range_art.py FLEET_PROTOCOL_Ships_v2.3.json FLEET_PROTOCOL_Game_Sprites_v1.zip --audit-only
+```
+
+Omit `--audit-only` to regenerate the four P1 hulls, visual marker, roster,
+and flagship refit data.
+
 ## Project layout
 
 - `Assets/Scenes/` holds game scenes.

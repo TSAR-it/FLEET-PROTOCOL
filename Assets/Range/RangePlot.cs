@@ -18,6 +18,8 @@ namespace FleetProtocol.Range
         private BattleSimulation battle;
         private readonly TacticalArt art = new TacticalArt();
 
+        public FlagshipRefit Refit => art.Refit;
+
         public string HullName(int shipId) => art.NameOf(shipId);
 
         public CombatObservation Observation { get; set; }

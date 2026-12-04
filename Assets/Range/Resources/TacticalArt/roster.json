@@ -22,5 +22,51 @@
       "modelId": "P-K08",
       "displayName": "Азарт"
     }
-  ]
+  ],
+  "refit": {
+    "slotId": "K-K04-02-01-E07",
+    "rank": "III",
+    "kind": "RAIL",
+    "placement": "external",
+    "mount": "fixed_forward",
+    "defaultModuleId": "K-III-RAIL",
+    "modules": [
+      {
+        "id": "K-III-RAIL",
+        "rank": "III",
+        "kind": "RAIL",
+        "placement": "external",
+        "mount": "fixed_forward",
+        "ammo": "K-III-RAIL-KIN",
+        "energy": 2.75
+      },
+      {
+        "id": "P-III-RAIL",
+        "rank": "III",
+        "kind": "RAIL",
+        "placement": "external",
+        "mount": "fixed_forward",
+        "ammo": "P-III-RAIL-KIN",
+        "energy": 2.92
+      },
+      {
+        "id": "K-III-ART",
+        "rank": "III",
+        "kind": "ART",
+        "placement": "external",
+        "mount": "turret",
+        "ammo": "K-III-ART-KIN",
+        "energy": 0.34
+      },
+      {
+        "id": "K-II-RAIL",
+        "rank": "II",
+        "kind": "RAIL",
+        "placement": "external",
+        "mount": "fixed_forward",
+        "ammo": "K-II-RAIL-KIN",
+        "energy": 10.43
+      }
+    ]
+  }
 }

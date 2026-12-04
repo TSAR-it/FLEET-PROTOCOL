@@ -17,6 +17,13 @@ namespace FleetProtocol.Range
         private Label title;
         private Label ownStatus;
         private Button mode;
+        private Button restart;
+        private Button configure;
+        private VisualElement content;
+        private BattlePreparation preparation;
+        private DoctrineProgram doctrine;
+        private WeaponFit weapon;
+        private bool preparing;
         private bool combat;
         private BattleSimulation Battle => combat ? skirmish.Battle : scenario.Battle;
         private bool Running =>
@@ -63,7 +70,7 @@ namespace FleetProtocol.Range
 
         private void Update()
         {
-            if (!Running)
+            if (preparing || !Running)
                 return;
 
             accumulator += Time.unscaledDeltaTime;
@@ -76,6 +83,8 @@ namespace FleetProtocol.Range
                 {
                     skirmish.Step();
                     UpdateObservation();
+                    foreach (DoctrineTrace trace in skirmish.Decisions)
+                        RegisterDecision(trace);
                 }
                 else
                     scenario.Step();
@@ -104,15 +113,21 @@ namespace FleetProtocol.Range
             mode = new Button(() =>
             {
                 combat = !combat;
-                Restart();
+                if (combat)
+                    ShowPreparation();
+                else
+                    Restart();
             });
             mode.AddToClassList("range-restart");
             actions.Add(mode);
-            var restart = new Button(Restart) { text = "Перезапустить" };
+            configure = new Button(ShowPreparation) { text = "Подготовка" };
+            configure.AddToClassList("range-restart");
+            actions.Add(configure);
+            restart = new Button(Restart) { text = "Перезапустить" };
             restart.AddToClassList("range-restart");
             actions.Add(restart);
 
-            var content = AddElement(root, "range-content");
+            content = AddElement(root, "range-content");
             var field = AddElement(content, "range-field");
             var fieldHeader = AddElement(field, "range-field-header");
             AddLabel(fieldHeader, "range-section-title", "Тактическая карта");
@@ -132,21 +147,45 @@ namespace FleetProtocol.Range
             impacts = AddMetric(report, "Попадания");
             collisions = AddMetric(report, "Столкновения");
             ownStatus = AddLabel(report, "range-muted", "");
-            AddLabel(report, "range-log-title", "Журнал контактов");
+            AddLabel(report, "range-log-title", "Журнал боя");
             contactLog = new ScrollView();
             contactLog.AddToClassList("range-log");
             report.Add(contactLog);
             emptyLog = AddLabel(contactLog, "range-muted", "Ожидание первого контакта…");
 
+            preparation = new BattlePreparation(plot.Refit, StartBattle);
+            root.Add(preparation);
             root.RegisterCallback<GeometryChangedEvent>(evt =>
                 root.EnableInClassList("range-compact", evt.newRect.width < 820)
             );
         }
 
+        private void ShowPreparation()
+        {
+            preparing = true;
+            title.text = "Подготовка к операции";
+            mode.text = "Полигон P0";
+            configure.style.display = DisplayStyle.None;
+            restart.style.display = DisplayStyle.None;
+            content.style.display = DisplayStyle.None;
+            preparation.style.display = DisplayStyle.Flex;
+        }
+
+        private void StartBattle(DoctrineProgram program, WeaponFit fit)
+        {
+            doctrine = program;
+            weapon = fit;
+            Restart();
+        }
+
         private void Restart()
         {
+            preparing = false;
+            preparation.style.display = DisplayStyle.None;
+            content.style.display = DisplayStyle.Flex;
+            restart.style.display = DisplayStyle.Flex;
             if (combat)
-                skirmish = new SkirmishScenario();
+                skirmish = new SkirmishScenario(doctrine, weapon);
             else
                 scenario = new RangeScenario();
             title.text = combat ? "Тактический бой" : "Испытательный полигон";
@@ -195,6 +234,7 @@ namespace FleetProtocol.Range
                             )
                         );
             }
+            configure.style.display = combat && !Running ? DisplayStyle.Flex : DisplayStyle.None;
             plot.MarkDirtyRepaint();
         }
 
@@ -230,8 +270,7 @@ namespace FleetProtocol.Range
             else
                 collisionCount++;
 
-            emptyLog.RemoveFromHierarchy();
-            var entry = AddElement(contactLog, "range-log-entry");
+            var entry = AddLogEntry();
             float elapsedSeconds =
                 (Battle.Tick - 1) * BattleSimulation.StepSeconds + contact.TimeInTick;
             string time = elapsedSeconds.ToString("F2", CultureInfo.InvariantCulture);
@@ -245,6 +284,33 @@ namespace FleetProtocol.Range
             string energy = contact.Energy.ToString("F1", CultureInfo.InvariantCulture);
             AddLabel(entry, "range-muted", "Энергия контакта · " + energy);
             plot.ShowContact(contact);
+        }
+
+        private void RegisterDecision(DoctrineTrace trace)
+        {
+            var entry = AddLogEntry();
+            string time = (trace.Tick / (double)BattleSimulation.TicksPerSecond).ToString(
+                "F2",
+                CultureInfo.InvariantCulture
+            );
+            AddLabel(entry, "range-log-time", time + " с");
+            string order = trace.Decision.Order switch
+            {
+                DoctrineOrder.Advance => "Сближение",
+                DoctrineOrder.Engage => "Атака",
+                DoctrineOrder.Hold => "Удержание позиции",
+                _ => "Отход",
+            };
+            AddLabel(entry, "range-log-detail", $"{plot.HullName(trace.ShipId)} · {order}");
+            AddLabel(entry, "range-muted", "Узел " + trace.Decision.NodeId);
+        }
+
+        private VisualElement AddLogEntry()
+        {
+            emptyLog.RemoveFromHierarchy();
+            if (contactLog.contentContainer.childCount >= 100)
+                contactLog.contentContainer.RemoveAt(0);
+            return AddElement(contactLog, "range-log-entry");
         }
 
         private static Label AddMetric(VisualElement parent, string title)
