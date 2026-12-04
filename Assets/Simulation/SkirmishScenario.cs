@@ -39,16 +39,17 @@ namespace FleetProtocol.Simulation
         public const int BlueFlagshipId = 1;
         public const int ConvoyId = 7;
         public const int FirstLandingCraftId = 100;
+        public const int FirstFleetShipId = 1000;
 
         private readonly CombatSensors sensors = new CombatSensors();
         private readonly List<WarpSignal> warpSignals = new List<WarpSignal>();
         private readonly List<Combatant> crews = new List<Combatant>();
 
         private readonly DoctrineProgram commandProgram;
-        private readonly WeaponFit flagshipWeapon;
         private readonly PlanetaryLanding landing;
         private readonly ConvoyEscort convoy;
         private readonly bool allowSurrender;
+        private readonly Dictionary<int, FleetHull> roster = new Dictionary<int, FleetHull>();
         private readonly List<DoctrineTrace> decisions = new List<DoctrineTrace>();
 
         public SkirmishScenario(DoctrineProgram doctrine = null, WeaponFit weapon = null)
@@ -56,23 +57,59 @@ namespace FleetProtocol.Simulation
 
         internal SkirmishScenario(
             DoctrineProgram doctrine,
+            CampaignOperation operation,
+            FleetCatalog catalog,
+            FleetShip[] ships,
+            int flagshipId
+        )
+            : this(doctrine, null, operation, 0, 0, true, catalog, ships, flagshipId) { }
+
+        internal SkirmishScenario(
+            DoctrineProgram doctrine,
             WeaponFit weapon,
             CampaignOperation operation,
             int flagship,
             int escort,
-            bool configureObjectives = true
+            bool configureObjectives = true,
+            FleetCatalog catalog = null,
+            FleetShip[] ships = null,
+            int flagshipId = BlueFlagshipId
         )
         {
             commandProgram = doctrine ?? DoctrineProgram.Assault;
-            flagshipWeapon = weapon;
+            FlagshipId = flagshipId;
             Battle = new BattleSimulation();
             allowSurrender = configureObjectives && operation != null;
             if (configureObjectives && operation?.Landing != null)
-                landing = new PlanetaryLanding(operation.Landing);
+            {
+                var plan = operation.Landing;
+                if (ships != null && operation.RequiresLandingCarrier)
+                    plan = plan.WithCarriers(
+                        ships
+                            .Where(ship => Campaign.IsCarrier(catalog, ship))
+                            .Select(ship => ship.id)
+                            .ToArray()
+                    );
+                landing = new PlanetaryLanding(plan);
+            }
             Decisions = decisions.AsReadOnly();
-            AddCrew(BlueFlagshipId, Blue, -42, -8, Campaign.FlagshipCapacity, 12, flagship);
-            if (escort > 0)
-                AddCrew(2, Blue, -47, 8, Campaign.EscortCapacity, 10, escort);
+            if (ships != null)
+                AddFleet(catalog, ships);
+            else
+            {
+                AddCrew(
+                    BlueFlagshipId,
+                    Blue,
+                    -42,
+                    -8,
+                    Campaign.FlagshipCapacity,
+                    12,
+                    flagship,
+                    weapon
+                );
+                if (escort > 0)
+                    AddCrew(2, Blue, -47, 8, Campaign.EscortCapacity, 10, escort);
+            }
             int rounds = operation?.EnemyRounds ?? 2;
             int formation = operation?.Formation ?? 0;
             AddCrew(3, Amber, 42, -8 - formation * 2, 108, rounds);
@@ -80,6 +117,20 @@ namespace FleetProtocol.Simulation
             if (configureObjectives && operation?.EscortConvoy == true)
                 convoy = new ConvoyEscort(Battle);
             sensors.Sweep(Battle);
+        }
+
+        public int FlagshipId { get; }
+        public IReadOnlyDictionary<int, FleetHull> Roster => roster;
+
+        internal void UpdateCondition(FleetShip ship)
+        {
+            var crew = crews.First(candidate => candidate.Ship.Id == ship.id);
+            var systems = crew.Ship.Systems;
+            ship.hull = SurvivingHull(ship.id);
+            ship.rounds = systems.Rounds;
+            ship.destroyedWeapon = crew.WeaponDestroyed || systems.Armor(crew.WeaponZone) <= 0;
+            for (int i = 0; i < ship.armor.Length; i++)
+                ship.armor[i] = (int)MathF.Ceiling(systems.Armor((ArmorZone)i));
         }
 
         public int SurvivingHull(int id)
@@ -114,7 +165,7 @@ namespace FleetProtocol.Simulation
                 : CombatObservation.Create(
                     Battle,
                     Blue,
-                    BlueFlagshipId,
+                    FlagshipId,
                     requestedShipId,
                     sensors,
                     warpSignals
@@ -142,7 +193,7 @@ namespace FleetProtocol.Simulation
             Battle.Step();
             landing?.Resolve(Battle);
             convoy?.Resolve(Battle);
-            FlagshipDestroyed |= Battle.DestroyedShips.Any(ship => ship.Id == BlueFlagshipId);
+            FlagshipDestroyed |= Battle.DestroyedShips.Any(ship => ship.Id == FlagshipId);
 
             foreach (Combatant crew in crews)
             {
@@ -181,6 +232,38 @@ namespace FleetProtocol.Simulation
             }
         }
 
+        private void AddFleet(FleetCatalog catalog, FleetShip[] ships)
+        {
+            int[] occupied = new int[4];
+            foreach (FleetShip ship in ships)
+            {
+                FleetHull model = catalog.Find(ship.variant);
+                model.refit.TryFit(ship.weapon, out var weapon, out _);
+                int lane = (int)ship.lane;
+                int index = occupied[lane]++;
+                float x = lane == 0 ? -42 - 8 * (index / 2) : -49 - 8 * (index / 2);
+                float y =
+                    lane == 0
+                        ? -8 + 16 * (index % 2) + 2 * (index / 2)
+                        : (lane - 2) * 22 + (index % 2 == 0 ? -4 : 4);
+                if (lane == 0 && index % 2 == 1)
+                    x -= 5;
+                AddCrew(
+                    ship.id,
+                    Blue,
+                    x,
+                    y,
+                    model.hull,
+                    ship.rounds,
+                    ship.hull,
+                    weapon,
+                    model,
+                    ship
+                );
+                roster.Add(ship.id, model);
+            }
+        }
+
         private void AddCrew(
             int id,
             int fleet,
@@ -188,26 +271,38 @@ namespace FleetProtocol.Simulation
             float y,
             float hull,
             int ammo,
-            int? startingHull = null
+            int? startingHull = null,
+            WeaponFit weapon = null,
+            FleetHull model = null,
+            FleetShip configuration = null
         )
         {
-            var systems = new ShipSystems(hull, 23, ammo, 11, 12, 4, 8);
+            var systems = new ShipSystems(hull, model?.armor ?? 23, ammo, 11, 12, 4, 8);
+            if (configuration != null)
+                systems.RestoreArmor(configuration.armor);
             if (startingHull.HasValue)
                 systems.SetStartingHull(startingHull.Value);
             float heading = fleet == Blue ? 0 : MathF.PI;
             var ship = Battle.AddShip(
                 id,
                 fleet,
-                2.4f,
-                85,
+                model?.radius ?? 2.4f,
+                model?.mass ?? 85,
                 10,
                 new MotionState(new Vector2(x, y), Vector2.Zero, heading),
                 systems
             );
-            bool flagship = id == BlueFlagshipId || id == 3;
+            bool flagship = id == FlagshipId || id == 3;
             ship.RadioRange = flagship ? 38 : 24;
             ship.RadarRange = flagship ? 96 : 72;
-            crews.Add(new Combatant(ship));
+            crews.Add(
+                new Combatant(ship)
+                {
+                    Weapon = weapon,
+                    WeaponZone = (ArmorZone)(model?.armorZone ?? 0),
+                    WeaponDestroyed = configuration?.destroyedWeapon ?? false,
+                }
+            );
         }
 
         private void PrepareShip(Combatant crew)
@@ -302,8 +397,7 @@ namespace FleetProtocol.Simulation
                 acceleration += Vector2.Normalize(maneuver) * MathF.Min(2.5f, maneuver.Length());
             Battle.SetThrust(ship, acceleration, maneuverPowered ? angular : 0);
 
-            bool usesRefit = ship.Id == BlueFlagshipId && flagshipWeapon != null;
-            if (usesRefit && systems.Armor(ArmorZone.Bow) == 0)
+            if (crew.Weapon != null && systems.Armor(crew.WeaponZone) == 0)
                 crew.WeaponDestroyed = true;
 
             if (
@@ -311,7 +405,7 @@ namespace FleetProtocol.Simulation
                 && !crew.WeaponDestroyed
                 && Battle.Tick >= crew.NextShot
                 && MathF.Abs(turn) <= 0.25f
-                && systems.TryFire(usesRefit ? flagshipWeapon.ShotPower : 10)
+                && systems.TryFire(crew.Weapon?.ShotPower ?? 10)
             )
             {
                 Battle.Launch(ship, firingDirection * ArtillerySpeed, 0.12f, 0.65f, 150);
@@ -411,6 +505,8 @@ namespace FleetProtocol.Simulation
             internal int NextShot { get; set; }
             internal WarpDeparture Departure { get; } = new WarpDeparture();
             internal bool Withdrawing { get; set; }
+            internal WeaponFit Weapon { get; set; }
+            internal ArmorZone WeaponZone { get; set; }
             internal bool WeaponDestroyed { get; set; }
             internal bool Evacuated { get; set; }
             internal bool Surrendered { get; set; }

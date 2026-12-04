@@ -67,6 +67,8 @@ namespace FleetProtocol.Simulation
         public string mount = "";
         public string ammo = "";
         public float energy = 0;
+        public int price;
+        public bool market;
     }
 
     public sealed class WeaponFit

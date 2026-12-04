@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using FleetProtocol.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -13,6 +14,7 @@ namespace FleetProtocol.Range
         private static readonly int[] ImpactTiming = { 24, 48, 80, 120, 172, 240 };
         private readonly Texture2D[] destruction;
         private readonly Texture2D[] impact;
+        private readonly Dictionary<int, Hull> fleet = new Dictionary<int, Hull>();
         private readonly Dictionary<int, Hull> hulls = new Dictionary<int, Hull>();
 
         public TacticalArt()
@@ -66,8 +68,23 @@ namespace FleetProtocol.Range
 
         public FleetProtocol.Simulation.FlagshipRefit Refit { get; }
 
+        public void SetFleet(IReadOnlyDictionary<int, FleetHull> roster)
+        {
+            fleet.Clear();
+            if (roster == null)
+                return;
+            foreach (var pair in roster)
+                fleet.Add(
+                    pair.Key,
+                    new Hull($"{pair.Value.name} #{pair.Key:0000}", Image(pair.Value.model))
+                );
+        }
+
+        private bool TryHull(int id, out Hull hull) =>
+            fleet.TryGetValue(id, out hull) || hulls.TryGetValue(id, out hull);
+
         public string NameOf(int shipId) =>
-            hulls.TryGetValue(shipId, out Hull hull) ? hull.Name : shipId.ToString("D2");
+            TryHull(shipId, out Hull hull) ? hull.Name : shipId.ToString("D2");
 
         public bool DrawHull(
             MeshGenerationContext context,
@@ -77,7 +94,7 @@ namespace FleetProtocol.Range
             float size
         )
         {
-            if (!hulls.TryGetValue(id, out Hull hull))
+            if (!TryHull(id, out Hull hull) || hull.Texture == null)
                 return false;
 
             var forward = new Vector2(Mathf.Cos(heading), -Mathf.Sin(heading));

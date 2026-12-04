@@ -28,6 +28,28 @@ namespace FleetProtocol.Simulation
         public float Distance { get; }
     }
 
+    public sealed class DoctrineNode
+    {
+        public string Id { get; set; }
+        public string Action { get; set; }
+        public string Value { get; set; }
+        public string Yes { get; set; }
+        public string No { get; set; }
+
+        public bool IsCondition =>
+            Action == "contact" || Action == "ammo-at-most" || Action == "hull-below";
+        public bool HasValue =>
+            Action == "ammo-at-most" || Action == "hull-below" || Action == "engage";
+
+        public string ToSource()
+        {
+            string argument = HasValue ? " " + Value : "";
+            return IsCondition
+                ? $"{Id}: if {Action}{argument} then {Yes} else {No}"
+                : $"{Id}: {Action}{argument}";
+        }
+    }
+
     public sealed class DoctrineProgram
     {
         public const string AssaultText =
@@ -53,6 +75,26 @@ namespace FleetProtocol.Simulation
         }
 
         public string Source { get; }
+
+        public string Entry => entry;
+
+        public DoctrineNode[] Describe() =>
+            nodes
+                .Select(pair => new DoctrineNode
+                {
+                    Id = pair.Key,
+                    Action = pair.Value.When switch
+                    {
+                        Condition.Contact => "contact",
+                        Condition.AmmoAtMost => "ammo-at-most",
+                        Condition.HullBelow => "hull-below",
+                        _ => pair.Value.Order.ToString().ToLowerInvariant(),
+                    },
+                    Value = pair.Value.Value.ToString("0.#######", CultureInfo.InvariantCulture),
+                    Yes = pair.Value.Yes,
+                    No = pair.Value.No,
+                })
+                .ToArray();
 
         public static DoctrineProgram Parse(string text)
         {

@@ -15,17 +15,36 @@ namespace FleetProtocol.Range
         private readonly VisualElement panel;
         private readonly Label summary;
         private readonly DropdownField destinations;
+        private readonly VisualElement mapBody;
+        private readonly FleetWorkshop fleetWorkshop;
+        private readonly DoctrineWorkshop doctrineWorkshop;
+        public FleetCatalog Catalog { get; }
         private string selectedId;
 
         public CampaignScreen(Action prepare, Action replay)
         {
             this.prepare = prepare;
             this.replay = replay;
-            Data = new Campaign(LoadSave());
+            Catalog = JsonUtility.FromJson<FleetCatalog>(
+                Resources.Load<TextAsset>("Campaign/fleet").text
+            );
+            Data = new Campaign(LoadSave(), Catalog);
             AddToClassList("campaign-root");
-            var body = new VisualElement();
-            body.AddToClassList("campaign-body");
-            Add(body);
+            var tabs = new VisualElement();
+            tabs.AddToClassList("fleet-toolbar");
+            Add(tabs);
+            FleetWorkshop.ActionButton(tabs, "Карта", ShowMap);
+            FleetWorkshop.ActionButton(tabs, "Флот", () => ShowWorkshop(false));
+            FleetWorkshop.ActionButton(tabs, "Верфь", () => ShowWorkshop(true));
+            FleetWorkshop.ActionButton(tabs, "FPGraph", ShowDoctrine);
+            fleetWorkshop = new FleetWorkshop(Save);
+            doctrineWorkshop = new DoctrineWorkshop(Save);
+            mapBody = new VisualElement();
+            mapBody.AddToClassList("campaign-body");
+            Add(mapBody);
+            Add(fleetWorkshop);
+            Add(doctrineWorkshop);
+            var body = mapBody;
 
             var mapPanel = new VisualElement();
             mapPanel.AddToClassList("campaign-map");
@@ -63,7 +82,31 @@ namespace FleetProtocol.Range
             destinations.SetValueWithoutNotify(
                 Data.Current?.Name ?? Campaign.Operations[Campaign.Operations.Count - 1].Name
             );
+            ShowMap();
+        }
+
+        private void ShowMap()
+        {
+            mapBody.style.display = DisplayStyle.Flex;
+            fleetWorkshop.style.display = DisplayStyle.None;
+            doctrineWorkshop.style.display = DisplayStyle.None;
             Refresh();
+        }
+
+        private void ShowWorkshop(bool yard)
+        {
+            mapBody.style.display = DisplayStyle.None;
+            doctrineWorkshop.style.display = DisplayStyle.None;
+            fleetWorkshop.style.display = DisplayStyle.Flex;
+            fleetWorkshop.Open(Data, yard);
+        }
+
+        private void ShowDoctrine()
+        {
+            mapBody.style.display = DisplayStyle.None;
+            fleetWorkshop.style.display = DisplayStyle.None;
+            doctrineWorkshop.style.display = DisplayStyle.Flex;
+            doctrineWorkshop.Open(Data);
         }
 
         public void Save()
@@ -92,11 +135,16 @@ namespace FleetProtocol.Range
                 $"{Data.Credits} кр.  ·  Операции {Data.OperationIndex}/{Campaign.Operations.Count}",
                 "range-section-title"
             );
-            if (Data.LastReport.Length > 0)
-                LabelIn(panel, Data.LastReport, "campaign-copy");
-
-            if (Data.LastReplay.Available)
-                AddButton("Повтор последнего боя", replay);
+            var operation = Data.Current;
+            if (operation != null)
+            {
+                if (selectedId != operation.System)
+                    AddButton("К текущей операции", () => Select(operation.System));
+                else
+                    AddButton("Подготовить вылет", prepare, Data.CanLaunch);
+                if (!Data.CanLaunch)
+                    LabelIn(panel, Data.LaunchBlocker, "fleet-feedback");
+            }
 
             var system = map.Find(selectedId);
             if (system != null)
@@ -111,39 +159,18 @@ namespace FleetProtocol.Range
                 );
             }
 
-            var operation = Data.Current;
             if (operation != null)
             {
                 LabelIn(panel, operation.Name, "campaign-heading");
                 LabelIn(panel, operation.Brief, "campaign-copy");
-                if (operation.RequiresLandingCarrier && Data.EscortHull == 0)
-                    LabelIn(
-                        panel,
-                        "Для высадки восстановите десантный носитель «Селена» в верфи.",
-                        "range-status"
-                    );
-                if (selectedId != operation.System)
-                    AddButton("К текущей операции", () => Select(operation.System));
-                else
-                    AddButton("Подготовить вылет", prepare, Data.CanLaunch);
-
-                LabelIn(panel, "Верфь", "campaign-heading");
-                AddService(
-                    true,
-                    "Фотон",
-                    Data.FlagshipHull,
-                    Campaign.FlagshipCapacity,
-                    Data.FlagshipService
-                );
-                AddService(
-                    false,
-                    "Селена",
-                    Data.EscortHull,
-                    Campaign.EscortCapacity,
-                    Data.EscortService
-                );
             }
-            else if (Data.Faction.Length == 0)
+
+            if (Data.LastReport.Length > 0)
+                LabelIn(panel, Data.LastReport, "campaign-copy");
+            if (Data.LastReplay.Available)
+                AddButton("Повтор последнего боя", replay);
+
+            if (operation == null && Data.Faction.Length == 0)
             {
                 LabelIn(panel, "Осознание", "campaign-heading");
                 LabelIn(
@@ -161,7 +188,7 @@ namespace FleetProtocol.Range
                     });
                 }
             }
-            else
+            else if (operation == null)
             {
                 LabelIn(panel, "Кампания завершена", "campaign-heading");
                 LabelIn(
@@ -173,24 +200,6 @@ namespace FleetProtocol.Range
             }
         }
 
-        private void AddService(bool flagship, string name, int hull, int capacity, int cost)
-        {
-            string condition = hull == 0 ? "потерян" : $"остов {hull}/{capacity}";
-            LabelIn(panel, $"{name} · {condition}", "campaign-copy");
-            if (cost == 0)
-                return;
-            AddButton(
-                $"{(hull == 0 ? "Восстановить" : "Ремонт")} · {cost} кр.",
-                () =>
-                {
-                    if (Data.Service(flagship))
-                        Save();
-                    Refresh();
-                },
-                Data.Credits >= cost
-            );
-        }
-
         private void ConfirmReset()
         {
             panel.Clear();
@@ -199,7 +208,7 @@ namespace FleetProtocol.Range
             AddButton("Продолжить текущую", Refresh);
             AddButton("Начать заново", () =>
             {
-                Data = new Campaign();
+                Data = new Campaign(catalog: Catalog);
                 Save();
                 Open();
             });

@@ -55,6 +55,13 @@ namespace FleetProtocol.Simulation
 
         internal void SetStartingHull(int hull) => Hull = Math.Clamp(hull, 1, HullCapacity);
 
+        internal void RestoreArmor(int[] sectors)
+        {
+            for (int i = 0; i < armor.Length; i++)
+                armor[i] = Math.Clamp(sectors[i], 0, ArmorCapacity);
+            MainDriveAvailable = armor[(int)ArmorZone.Stern] > 0;
+        }
+
         public float Armor(ArmorZone zone) => armor[(int)zone];
 
         public void BeginTick() => powerUsed = 0;

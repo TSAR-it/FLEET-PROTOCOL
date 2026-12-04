@@ -296,7 +296,7 @@ namespace FleetProtocol.Range
         private void ShowReplay()
         {
             var replay = campaign.Data.LastReplay;
-            var simulation = replay.Open(plot.Refit);
+            var simulation = replay.Open(plot.Refit, campaign.Catalog);
             if (simulation == null)
                 return;
 
@@ -321,7 +321,7 @@ namespace FleetProtocol.Range
             replayControls.style.display = DisplayStyle.Flex;
             timeline.highValue = replay.ticks;
             ResetPerspectiveHistory();
-            plot.Reset(Battle);
+            plot.Reset(Battle, combat ? skirmish.Roster : null);
             UpdateObservation();
             Refresh();
         }
@@ -334,8 +334,8 @@ namespace FleetProtocol.Range
             ResetPerspectiveHistory();
             if (tick >= Battle.Tick)
                 return;
-            skirmish = campaign.Data.LastReplay.Open(plot.Refit);
-            plot.Reset(Battle);
+            skirmish = campaign.Data.LastReplay.Open(plot.Refit, campaign.Catalog);
+            plot.Reset(Battle, combat ? skirmish.Roster : null);
         }
 
         private void AdvanceReplaySeek()
@@ -353,6 +353,7 @@ namespace FleetProtocol.Range
         {
             onGalaxy = false;
             preparing = true;
+            preparation.SetCampaign(campaignOperation ? campaign.Data : null);
             campaign.style.display = DisplayStyle.None;
             home.SetEnabled(true);
             home.style.display = DisplayStyle.Flex;
@@ -370,6 +371,11 @@ namespace FleetProtocol.Range
         {
             doctrine = program;
             weapon = fit;
+            if (campaignOperation)
+            {
+                campaign.Data.SaveDoctrine(program.Source);
+                campaign.Save();
+            }
             Restart();
         }
 
@@ -386,7 +392,7 @@ namespace FleetProtocol.Range
             restart.style.display = campaignOperation ? DisplayStyle.None : DisplayStyle.Flex;
             if (combat)
                 skirmish = campaignOperation
-                    ? campaign.Data.Launch(doctrine, weapon)
+                    ? campaign.Data.LaunchFleet()
                     : new SkirmishScenario(doctrine, weapon);
             else
                 scenario = new RangeScenario();
@@ -395,13 +401,13 @@ namespace FleetProtocol.Range
                 : combat ? "Тактический бой"
                 : "Испытательный полигон";
             mode.text = combat ? "Полигон P0" : "Бой P1";
-            requestedObserverId = SkirmishScenario.BlueFlagshipId;
+            requestedObserverId = combat ? skirmish.FlagshipId : (int?)null;
             accumulator = 0;
             impactCount = 0;
             collisionCount = 0;
             contactLog.Clear();
             contactLog.Add(emptyLog);
-            plot.Reset(Battle);
+            plot.Reset(Battle, combat ? skirmish.Roster : null);
             UpdateObservation();
             Refresh();
         }

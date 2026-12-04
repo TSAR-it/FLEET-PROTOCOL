@@ -1,0 +1,404 @@
+{
+  "variants": [
+    {
+      "id": "K-K04-02-01",
+      "model": "K-K04",
+      "name": "Фотон",
+      "shipClass": "Катер",
+      "role": "Артиллерийский",
+      "requiredRank": 0,
+      "capacity": 2,
+      "price": 20,
+      "sold": false,
+      "landing": false,
+      "hull": 118,
+      "armor": 23,
+      "rounds": 12,
+      "mass": 85,
+      "radius": 2.4,
+      "armorZone": 0,
+      "supplyPrice": 2,
+      "refit": {
+        "slotId": "K-K04-02-01-E07",
+        "rank": "III",
+        "kind": "RAIL",
+        "placement": "external",
+        "mount": "fixed_forward",
+        "defaultModuleId": "K-III-RAIL",
+        "modules": [
+          {
+            "id": "P-III-RAIL",
+            "name": "Носовой рельсотрон",
+            "rank": "III",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 2.92,
+            "ammo": "P-III-RAIL-KIN",
+            "price": 4,
+            "market": true
+          },
+          {
+            "id": "K-III-RAIL",
+            "name": "Носовой рельсотрон",
+            "rank": "III",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 2.75,
+            "ammo": "K-III-RAIL-KIN",
+            "price": 4,
+            "market": false
+          },
+          {
+            "id": "P-III-RAIL-R",
+            "name": "Скорострельный рельсотрон",
+            "rank": "III",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 2.92,
+            "ammo": "P-III-RAIL-KIN",
+            "price": 5,
+            "market": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "K-K14-02-01",
+      "model": "K-K14",
+      "name": "Селена",
+      "shipClass": "Катер",
+      "role": "Линейный",
+      "requiredRank": 0,
+      "capacity": 3,
+      "price": 38,
+      "sold": false,
+      "landing": false,
+      "hull": 100,
+      "armor": 23,
+      "rounds": 10,
+      "mass": 85,
+      "radius": 2.4,
+      "armorZone": 1,
+      "supplyPrice": 1,
+      "refit": {
+        "slotId": "K-K14-02-01-E09",
+        "rank": "III",
+        "kind": "ART",
+        "placement": "external",
+        "mount": "turret",
+        "defaultModuleId": "K-III-ART",
+        "modules": [
+          {
+            "id": "P-III-ART",
+            "name": "Артиллерийская башня",
+            "rank": "III",
+            "kind": "ART",
+            "placement": "external",
+            "mount": "turret",
+            "energy": 0.36,
+            "ammo": "P-III-ART-KIN",
+            "price": 2,
+            "market": true
+          },
+          {
+            "id": "K-III-ART",
+            "name": "Артиллерийская башня",
+            "rank": "III",
+            "kind": "ART",
+            "placement": "external",
+            "mount": "turret",
+            "energy": 0.34,
+            "ammo": "K-III-ART-KIN",
+            "price": 2,
+            "market": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "P-K08-02-01",
+      "model": "P-K08",
+      "name": "Азарт",
+      "shipClass": "Катер",
+      "role": "Артиллерийский",
+      "requiredRank": 0,
+      "capacity": 2,
+      "price": 23,
+      "sold": true,
+      "landing": false,
+      "hull": 93,
+      "armor": 23,
+      "rounds": 11,
+      "mass": 85,
+      "radius": 2.4,
+      "armorZone": 0,
+      "supplyPrice": 2,
+      "refit": {
+        "slotId": "P-K08-02-01-E08",
+        "rank": "III",
+        "kind": "RAIL",
+        "placement": "external",
+        "mount": "fixed_forward",
+        "defaultModuleId": "P-III-RAIL",
+        "modules": [
+          {
+            "id": "P-III-RAIL",
+            "name": "Носовой рельсотрон",
+            "rank": "III",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 2.92,
+            "ammo": "P-III-RAIL-KIN",
+            "price": 4,
+            "market": true
+          },
+          {
+            "id": "P-III-RAIL-R",
+            "name": "Скорострельный рельсотрон",
+            "rank": "III",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 2.92,
+            "ammo": "P-III-RAIL-KIN",
+            "price": 5,
+            "market": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "P-K07-02-01",
+      "model": "P-K07",
+      "name": "Кобра",
+      "shipClass": "Катер",
+      "role": "Десантный",
+      "requiredRank": 0,
+      "capacity": 2,
+      "price": 28,
+      "sold": true,
+      "landing": true,
+      "hull": 93,
+      "armor": 23,
+      "rounds": 11,
+      "mass": 85,
+      "radius": 2.4,
+      "armorZone": 1,
+      "supplyPrice": 1,
+      "refit": {
+        "slotId": "P-K07-02-01-E10",
+        "rank": "III",
+        "kind": "ART",
+        "placement": "external",
+        "mount": "turret",
+        "defaultModuleId": "P-III-ART",
+        "modules": [
+          {
+            "id": "P-III-ART",
+            "name": "Артиллерийская башня",
+            "rank": "III",
+            "kind": "ART",
+            "placement": "external",
+            "mount": "turret",
+            "energy": 0.36,
+            "ammo": "P-III-ART-KIN",
+            "price": 2,
+            "market": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "P-C03-02-01",
+      "model": "P-C03",
+      "name": "Капер",
+      "shipClass": "Корвет",
+      "role": "Десантный",
+      "requiredRank": 0,
+      "capacity": 3,
+      "price": 48,
+      "sold": true,
+      "landing": true,
+      "hull": 150,
+      "armor": 27,
+      "rounds": 14,
+      "mass": 117,
+      "radius": 2.8,
+      "armorZone": 1,
+      "supplyPrice": 1,
+      "refit": {
+        "slotId": "P-C03-02-01-E09",
+        "rank": "III",
+        "kind": "ART",
+        "placement": "external",
+        "mount": "turret",
+        "defaultModuleId": "P-III-ART",
+        "modules": [
+          {
+            "id": "P-III-ART",
+            "name": "Артиллерийская башня",
+            "rank": "III",
+            "kind": "ART",
+            "placement": "external",
+            "mount": "turret",
+            "energy": 0.36,
+            "ammo": "P-III-ART-KIN",
+            "price": 2,
+            "market": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "P-C10-02-01",
+      "model": "P-C10",
+      "name": "Корсар",
+      "shipClass": "Корвет",
+      "role": "Линейный",
+      "requiredRank": 0,
+      "capacity": 4,
+      "price": 68,
+      "sold": true,
+      "landing": false,
+      "hull": 150,
+      "armor": 27,
+      "rounds": 14,
+      "mass": 117,
+      "radius": 2.8,
+      "armorZone": 1,
+      "supplyPrice": 1,
+      "refit": {
+        "slotId": "P-C10-02-01-E09",
+        "rank": "III",
+        "kind": "ART",
+        "placement": "external",
+        "mount": "turret",
+        "defaultModuleId": "P-III-ART",
+        "modules": [
+          {
+            "id": "P-III-ART",
+            "name": "Артиллерийская башня",
+            "rank": "III",
+            "kind": "ART",
+            "placement": "external",
+            "mount": "turret",
+            "energy": 0.36,
+            "ammo": "P-III-ART-KIN",
+            "price": 2,
+            "market": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "P-F06-02-02",
+      "model": "P-F06",
+      "name": "Буревестник",
+      "shipClass": "Фрегат",
+      "role": "Артиллерийский",
+      "requiredRank": 1,
+      "capacity": 7,
+      "price": 136,
+      "sold": true,
+      "landing": false,
+      "hull": 210,
+      "armor": 35,
+      "rounds": 17,
+      "mass": 153,
+      "radius": 3.2,
+      "armorZone": 0,
+      "supplyPrice": 6,
+      "refit": {
+        "slotId": "P-F06-02-02-E09",
+        "rank": "II",
+        "kind": "RAIL",
+        "placement": "external",
+        "mount": "fixed_forward",
+        "defaultModuleId": "P-II-RAIL",
+        "modules": [
+          {
+            "id": "P-II-RAIL",
+            "name": "Носовой рельсотрон",
+            "rank": "II",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 11.08,
+            "ammo": "P-II-RAIL-KIN",
+            "price": 9,
+            "market": true
+          },
+          {
+            "id": "P-II-RAIL-R",
+            "name": "Скорострельный рельсотрон",
+            "rank": "II",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 11.08,
+            "ammo": "P-II-RAIL-KIN",
+            "price": 12,
+            "market": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "P-D08-02-02",
+      "model": "P-D08",
+      "name": "Маэльстрём",
+      "shipClass": "Эсминец",
+      "role": "Осадный",
+      "requiredRank": 1,
+      "capacity": 11,
+      "price": 271,
+      "sold": true,
+      "landing": false,
+      "hull": 265,
+      "armor": 40,
+      "rounds": 20,
+      "mass": 200,
+      "radius": 3.6,
+      "armorZone": 0,
+      "supplyPrice": 6,
+      "refit": {
+        "slotId": "P-D08-02-02-E09",
+        "rank": "II",
+        "kind": "RAIL",
+        "placement": "external",
+        "mount": "fixed_forward",
+        "defaultModuleId": "P-II-RAIL",
+        "modules": [
+          {
+            "id": "P-II-RAIL",
+            "name": "Носовой рельсотрон",
+            "rank": "II",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 11.08,
+            "ammo": "P-II-RAIL-KIN",
+            "price": 9,
+            "market": true
+          },
+          {
+            "id": "P-II-RAIL-R",
+            "name": "Скорострельный рельсотрон",
+            "rank": "II",
+            "kind": "RAIL",
+            "placement": "external",
+            "mount": "fixed_forward",
+            "energy": 11.08,
+            "ammo": "P-II-RAIL-KIN",
+            "price": 12,
+            "market": true
+          }
+        ]
+      }
+    }
+  ]
+}

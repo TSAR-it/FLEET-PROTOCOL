@@ -8,13 +8,18 @@ namespace FleetProtocol.Simulation
     internal sealed class LandingPlan
     {
         internal LandingPlan(int carrierId, int fleet, params LandingTarget[] targets)
+            : this(new[] { carrierId }, fleet, targets) { }
+
+        private LandingPlan(int[] carrierIds, int fleet, LandingTarget[] targets)
         {
-            CarrierId = carrierId;
+            CarrierIds = carrierIds;
             Fleet = fleet;
             Targets = targets;
         }
 
-        internal int CarrierId { get; }
+        internal LandingPlan WithCarriers(int[] ids) => new LandingPlan(ids, Fleet, Targets);
+
+        internal int[] CarrierIds { get; }
         internal int Fleet { get; }
         internal LandingTarget[] Targets { get; }
     }
@@ -95,7 +100,7 @@ namespace FleetProtocol.Simulation
 
         internal Vector2? StagingPoint(ShipBody ship)
         {
-            if (ship.Id != plan.CarrierId)
+            if (!plan.CarrierIds.Contains(ship.Id))
                 return null;
             return FindSite(ship, requireRange: false)?.Position;
         }
@@ -104,19 +109,27 @@ namespace FleetProtocol.Simulation
         {
             if (flights.Count > 0 || Sites.Any(site => site.Contested))
                 return true;
-            var carrier = battle.Ships.FirstOrDefault(ship => ship.Id == plan.CarrierId);
-            return carrier != null
-                && FindSite(carrier, requireRange: !carrier.Systems.MainDriveAvailable) != null;
+            return battle.Ships.Any(carrier =>
+                plan.CarrierIds.Contains(carrier.Id)
+                && FindSite(carrier, requireRange: !carrier.Systems.MainDriveAvailable) != null
+            );
         }
 
         internal void Prepare(BattleSimulation battle)
         {
-            var carrier = battle.Ships.FirstOrDefault(ship => ship.Id == plan.CarrierId);
-            if (carrier != null && battle.Tick >= nextLaunchTick)
+            if (battle.Tick >= nextLaunchTick)
             {
-                var site = FindSite(carrier, requireRange: true);
-                if (site != null)
+                foreach (int carrierId in plan.CarrierIds)
+                {
+                    var carrier = battle.Ships.FirstOrDefault(ship => ship.Id == carrierId);
+                    if (carrier == null)
+                        continue;
+                    var site = FindSite(carrier, requireRange: true);
+                    if (site == null)
+                        continue;
                     Launch(battle, carrier, site);
+                    break;
+                }
             }
 
             foreach (Flight flight in flights)

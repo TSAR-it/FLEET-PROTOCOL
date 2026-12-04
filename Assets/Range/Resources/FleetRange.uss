@@ -355,3 +355,95 @@
     white-space: normal;
     margin: 0 5px 4px;
 }
+
+.fleet-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.fleet-toolbar .fleet-action {
+    margin-right: 7px;
+}
+
+.fleet-workspace {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-height: 0;
+}
+
+.fleet-columns {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-height: 0;
+}
+
+.fleet-column,
+.fleet-code-panel {
+    flex-basis: 0;
+    flex-grow: 1;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 5px;
+    padding: 8px;
+    border-radius: 6px;
+    background-color: #101e2f;
+}
+
+.fleet-card {
+    margin-bottom: 8px;
+    padding: 9px;
+    background-color: #13263c;
+    border-radius: 6px;
+}
+
+.fleet-card-title {
+    color: #eef7ff;
+    -unity-font-style: bold;
+    font-size: 15px;
+    white-space: normal;
+    margin-bottom: 5px;
+}
+
+.fleet-action {
+    margin-top: 5px;
+    margin-bottom: 5px;
+}
+
+.fleet-action:disabled {
+    background-color: #243b50;
+    color: #9ab0c9;
+}
+
+.fleet-feedback {
+    color: #91dabb;
+    white-space: normal;
+    margin: 3px 0;
+}
+
+.fpgraph-canvas {
+    min-height: 150px;
+    background-color: #0a1626;
+}
+
+.fpgraph-node {
+    position: absolute;
+    width: 29%;
+    height: 66px;
+    color: #e4f2ff;
+    white-space: normal;
+    background-color: #20394f;
+    border-width: 1px;
+    border-color: #426481;
+    border-radius: 6px;
+}
+
+.fpgraph-selected {
+    border-color: #77d7fe;
+    background-color: #23465d;
+}
+
+.fleet-code-panel .battle-graph-text {
+    min-height: 230px;
+}

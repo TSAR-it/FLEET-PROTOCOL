@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FleetProtocol.Simulation
 {
@@ -51,6 +52,12 @@ namespace FleetProtocol.Simulation
         public string faction = "";
         public string report = "";
         public CampaignReplay lastReplay;
+        public FleetShip[] fleet;
+        public int fleetFlagship;
+        public int nextShipId;
+        public string[] modules;
+        public FleetAmmo[] ammo;
+        public string doctrine;
         public string[] controlledSystems = Array.Empty<string>();
     }
 
@@ -64,21 +71,50 @@ namespace FleetProtocol.Simulation
         public int ticks;
         public string doctrine;
         public string module;
+        public FleetShip[] ships;
+        public int fleetFlagship;
 
         public bool Available =>
-            (version == 1 || version == 2)
-            && ticks > 0
+            ticks > 0
             && operation >= 0
             && operation < Campaign.Operations.Count
-            && flagship > 0
-            && flagship <= Campaign.FlagshipCapacity
-            && escort >= 0
-            && escort <= Campaign.EscortCapacity;
+            && (
+                version == 3
+                    ? HasFlagship(ships, fleetFlagship)
+                    : (version == 1 || version == 2)
+                        && flagship > 0
+                        && flagship <= Campaign.FlagshipCapacity
+                        && escort >= 0
+                        && escort <= Campaign.EscortCapacity
+            );
 
-        public SkirmishScenario Open(FlagshipRefit refit)
+        private static bool HasFlagship(FleetShip[] fleet, int id) =>
+            fleet != null && fleet.Any(ship => ship.id == id);
+
+        public SkirmishScenario Open(FlagshipRefit refit, FleetCatalog catalog = null)
         {
             if (!Available)
                 return null;
+            if (version == 3)
+            {
+                if (catalog == null || ships.Any(ship => catalog.Find(ship.variant) == null))
+                    return null;
+                try
+                {
+                    return new SkirmishScenario(
+                        DoctrineProgram.Parse(doctrine),
+                        Campaign.Operations[operation],
+                        catalog,
+                        ships,
+                        fleetFlagship
+                    );
+                }
+                catch (FormatException)
+                {
+                    return null;
+                }
+            }
+
             WeaponFit weapon = null;
             if (
                 !string.IsNullOrEmpty(module)
@@ -103,7 +139,7 @@ namespace FleetProtocol.Simulation
         }
     }
 
-    public sealed class Campaign
+    public sealed partial class Campaign
     {
         public const int FlagshipCapacity = 118;
         public const int EscortCapacity = 100;
@@ -235,8 +271,9 @@ namespace FleetProtocol.Simulation
         private SkirmishScenario active;
         private CampaignReplay activeReplay;
 
-        public Campaign(CampaignSave saved = null)
+        public Campaign(CampaignSave saved = null, FleetCatalog catalog = null)
         {
+            this.catalog = catalog;
             state =
                 saved != null
                 && saved.version == 1
@@ -254,6 +291,8 @@ namespace FleetProtocol.Simulation
                 )
                     ? Copy(saved)
                     : new CampaignSave();
+            if (catalog != null)
+                InitializeFleet(saved == null);
         }
 
         public int OperationIndex => state.operation;
@@ -266,7 +305,7 @@ namespace FleetProtocol.Simulation
             : "Капитан III ранга";
         public string Faction => state.faction;
         public string LastReport => state.report;
-        public CampaignReplay LastReplay => state.lastReplay;
+        public CampaignReplay LastReplay => CopyReplay(state.lastReplay);
         public int Credits => state.credits;
         public int FlagshipHull => state.flagship;
         public int EscortHull => state.escort;
@@ -275,10 +314,12 @@ namespace FleetProtocol.Simulation
         public int EscortService =>
             EscortHull == 0 ? EscortReplacement : (EscortCapacity - EscortHull + 1) / 2;
         public bool CanLaunch =>
-            Current != null
-            && FlagshipHull > 0
-            && active == null
-            && (!Current.RequiresLandingCarrier || EscortHull > 0);
+            catalog != null
+                ? LaunchBlocker.Length == 0
+                : Current != null
+                    && FlagshipHull > 0
+                    && active == null
+                    && (!Current.RequiresLandingCarrier || EscortHull > 0);
 
         public bool Controls(string systemId) =>
             Array.IndexOf(state.controlledSystems, systemId) >= 0;
@@ -328,11 +369,18 @@ namespace FleetProtocol.Simulation
 
             var operation = Current;
             bool victory = battle.ObjectiveMet;
-            state.flagship = battle.SurvivingHull(SkirmishScenario.BlueFlagshipId);
-            state.escort = battle.SurvivingHull(2);
+            int recoveryMinimum;
+            if (activeReplay.version == 3)
+                recoveryMinimum = SettleFleet(battle);
+            else
+            {
+                state.flagship = battle.SurvivingHull(SkirmishScenario.BlueFlagshipId);
+                state.escort = battle.SurvivingHull(2);
+                recoveryMinimum = FlagshipService + EscortService;
+            }
             int payout = victory ? operation.Reward : 45;
             state.credits = Math.Min(999999, state.credits + payout);
-            int recovery = Math.Max(0, FlagshipService + EscortService - state.credits);
+            int recovery = Math.Max(0, recoveryMinimum - state.credits);
             state.credits += recovery;
             string tactical =
                 battle.Outcome == BattleOutcome.BlueVictory ? "тактическая победа"
@@ -384,11 +432,25 @@ namespace FleetProtocol.Simulation
                 escort = saved.escort,
                 faction = saved.faction,
                 report = saved.report ?? "",
-                lastReplay = saved.lastReplay,
+                lastReplay = CopyReplay(saved.lastReplay),
+                fleet = saved.fleet?.Select(ship => ship.Copy()).ToArray(),
+                fleetFlagship = saved.fleetFlagship,
+                nextShipId = saved.nextShipId,
+                modules = saved.modules == null ? null : (string[])saved.modules.Clone(),
+                ammo = saved
+                    .ammo?.Select(item => new FleetAmmo { id = item.id, quantity = item.quantity })
+                    .ToArray(),
+                doctrine = saved.doctrine,
                 controlledSystems =
                     saved.controlledSystems == null
                         ? Array.Empty<string>()
                         : (string[])saved.controlledSystems.Clone(),
             };
+
+        private static CampaignReplay CopyReplay(CampaignReplay replay)
+        {
+            replay.ships = replay.ships?.Select(ship => ship.Copy()).ToArray();
+            return replay;
+        }
     }
 }

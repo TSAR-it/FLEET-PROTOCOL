@@ -26,7 +26,9 @@ namespace FleetProtocol.Range
 
         public string HullName(int shipId) =>
             shipId == SkirmishScenario.ConvoyId ? "Конвой"
-            : shipId >= SkirmishScenario.FirstLandingCraftId ? "Десантный аппарат"
+            : shipId >= SkirmishScenario.FirstLandingCraftId
+            && shipId < SkirmishScenario.FirstFleetShipId
+                ? "Десантный аппарат"
             : art.NameOf(shipId);
 
         public CombatObservation Observation { get; set; }
@@ -40,9 +42,10 @@ namespace FleetProtocol.Range
             generateVisualContent += Draw;
         }
 
-        public void Reset(BattleSimulation simulation)
+        public void Reset(BattleSimulation simulation, IReadOnlyDictionary<int, FleetHull> roster)
         {
             battle = simulation;
+            art.SetFleet(roster);
             ClearEffects();
             Observation = null;
         }

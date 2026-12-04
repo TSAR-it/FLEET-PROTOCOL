@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using FleetProtocol.Simulation;
 using UnityEngine.UIElements;
 
@@ -11,6 +12,10 @@ namespace FleetProtocol.Range
         private readonly TextField graph;
         private readonly DropdownField equipment;
         private readonly Label feedback;
+        private readonly VisualElement sandboxFit;
+        private Campaign campaign;
+        private readonly Label manifest;
+        private readonly Label fitTitle;
 
         public BattlePreparation(FlagshipRefit refit, Action<DoctrineProgram, WeaponFit> start)
         {
@@ -40,20 +45,25 @@ namespace FleetProtocol.Range
             var loadout = new VisualElement();
             loadout.AddToClassList("battle-setup-loadout");
             Add(loadout);
-            loadout.Add(Heading("Комплектация флагмана"));
+            fitTitle = Heading("Комплектация флагмана");
+            loadout.Add(fitTitle);
+            sandboxFit = new VisualElement();
+            loadout.Add(sandboxFit);
+            manifest = Description("");
+            loadout.Add(manifest);
             if (refit != null)
             {
-                loadout.Add(Description("Обязательный носовой слот " + refit.slotId));
+                sandboxFit.Add(Description("Обязательный носовой слот " + refit.slotId));
                 var choices = new List<string>(refit.AvailableModules());
                 equipment = new DropdownField(
                     "Орудие",
                     choices,
                     choices.IndexOf(refit.defaultModuleId)
                 );
-                loadout.Add(equipment);
+                sandboxFit.Add(equipment);
             }
             else
-                loadout.Add(Description("Стандартное орудие полигона"));
+                sandboxFit.Add(Description("Стандартное орудие полигона"));
 
             feedback = Description("");
             feedback.AddToClassList("battle-setup-feedback");
@@ -62,7 +72,8 @@ namespace FleetProtocol.Range
                 {
                     WeaponFit fit = null;
                     if (
-                        this.refit != null
+                        campaign == null
+                        && this.refit != null
                         && !this.refit.TryFit(equipment.value, out fit, out string error)
                     )
                     {
@@ -84,6 +95,29 @@ namespace FleetProtocol.Range
             if (equipment != null)
                 equipment.RegisterValueChangedCallback(_ => ShowEquipment());
             ShowEquipment();
+        }
+
+        public void SetCampaign(Campaign data)
+        {
+            campaign = data;
+            fitTitle.text = data == null ? "Комплектация флагмана" : "Состав вылета";
+            sandboxFit.style.display = data == null ? DisplayStyle.Flex : DisplayStyle.None;
+            manifest.style.display = data == null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (data == null)
+            {
+                ShowEquipment();
+                return;
+            }
+
+            graph.value = data.Doctrine;
+            feedback.text = "";
+            manifest.text = string.Join(
+                "\n",
+                data.Fleet.Where(ship => ship.deployed)
+                    .Select(ship =>
+                        $"{data.Model(ship.variant).name}{(ship.id == data.Flagship ? " · флагман" : "")} · БК {ship.rounds}"
+                    )
+            );
         }
 
         private void ShowEquipment()
