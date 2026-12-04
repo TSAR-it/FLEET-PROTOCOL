@@ -4,7 +4,7 @@ namespace FleetProtocol.Simulation
 {
     public sealed class WarpDeparture
     {
-        private int chargeTicks;
+        public int ChargeTicks { get; private set; }
 
         public bool Advance(ShipBody ship, Vector2 zone, bool requestingDeparture)
         {
@@ -16,11 +16,11 @@ namespace FleetProtocol.Simulation
                 || Vector2.DistanceSquared(ship.Motion.Position, zone) > radius * radius
             )
             {
-                chargeTicks = 0;
+                ChargeTicks = 0;
                 return false;
             }
 
-            return ++chargeTicks >= BattleSimulation.TicksPerSecond;
+            return ++ChargeTicks >= BattleSimulation.TicksPerSecond;
         }
     }
 }

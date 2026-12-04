@@ -5,6 +5,20 @@ using System.Numerics;
 
 namespace FleetProtocol.Simulation
 {
+    internal readonly struct WarpSignal
+    {
+        internal WarpSignal(ShipBody ship, int chargeTicks, bool departed)
+        {
+            Ship = ship;
+            ChargeTicks = chargeTicks;
+            Departed = departed;
+        }
+
+        internal ShipBody Ship { get; }
+        internal int ChargeTicks { get; }
+        internal bool Departed { get; }
+    }
+
     public enum BattleOutcome
     {
         InProgress,
@@ -22,6 +36,10 @@ namespace FleetProtocol.Simulation
         private const float FireRange = 34;
         private const int FireInterval = 36;
 
+        public const int BlueFlagshipId = 1;
+
+        private readonly CombatSensors sensors = new CombatSensors();
+        private readonly List<WarpSignal> warpSignals = new List<WarpSignal>();
         private readonly List<Combatant> crews = new List<Combatant>();
 
         private readonly DoctrineProgram commandProgram;
@@ -34,10 +52,11 @@ namespace FleetProtocol.Simulation
             flagshipWeapon = weapon;
             Battle = new BattleSimulation();
             Decisions = decisions.AsReadOnly();
-            AddCrew(1, Blue, -42, -8, 118, 12);
+            AddCrew(BlueFlagshipId, Blue, -42, -8, 118, 12);
             AddCrew(2, Blue, -47, 8, 100, 10);
             AddCrew(3, Amber, 42, -8, 108, 2);
             AddCrew(4, Amber, 47, 8, 102, 2);
+            sensors.Sweep(Battle);
         }
 
         public BattleSimulation Battle { get; }
@@ -50,12 +69,23 @@ namespace FleetProtocol.Simulation
 
         public static Vector2 WarpZone(int fleet) => new Vector2(fleet == Blue ? -52 : 52, 0);
 
+        public CombatObservation Observe(int requestedShipId) =>
+            CombatObservation.Create(
+                Battle,
+                Blue,
+                BlueFlagshipId,
+                requestedShipId,
+                sensors,
+                warpSignals
+            );
+
         public void Step()
         {
             if (Outcome != BattleOutcome.InProgress)
                 return;
 
             decisions.Clear();
+            warpSignals.Clear();
             foreach (Combatant crew in crews)
             {
                 if (crew.Active)
@@ -69,6 +99,9 @@ namespace FleetProtocol.Simulation
                 if (crew.Active)
                     AdvanceEvacuation(crew);
             }
+
+            if (Battle.Tick % BattleSimulation.TicksPerSecond == 0)
+                sensors.Sweep(Battle);
 
             bool blueActive = Battle.Ships.Any(ship => ship.Fleet == Blue);
             bool amberActive = Battle.Ships.Any(ship => ship.Fleet == Amber);
@@ -92,6 +125,9 @@ namespace FleetProtocol.Simulation
                 new MotionState(new Vector2(x, y), Vector2.Zero, heading),
                 systems
             );
+            bool flagship = id == BlueFlagshipId || id == 3;
+            ship.RadioRange = flagship ? 38 : 24;
+            ship.RadarRange = flagship ? 96 : 72;
             crews.Add(new Combatant(ship));
         }
 
@@ -179,7 +215,7 @@ namespace FleetProtocol.Simulation
                 acceleration += Vector2.Normalize(maneuver) * MathF.Min(2.5f, maneuver.Length());
             Battle.SetThrust(ship, acceleration, maneuverPowered ? angular : 0);
 
-            bool usesRefit = ship.Id == 1 && flagshipWeapon != null;
+            bool usesRefit = ship.Id == BlueFlagshipId && flagshipWeapon != null;
             if (usesRefit && systems.Armor(ArmorZone.Bow) == 0)
                 crew.WeaponDestroyed = true;
 
@@ -223,7 +259,10 @@ namespace FleetProtocol.Simulation
         private void AdvanceEvacuation(Combatant crew)
         {
             ShipBody ship = crew.Ship;
-            if (crew.Departure.Advance(ship, WarpZone(ship.Fleet), crew.Withdrawing))
+            bool departed = crew.Departure.Advance(ship, WarpZone(ship.Fleet), crew.Withdrawing);
+            if (crew.Departure.ChargeTicks > 0)
+                warpSignals.Add(new WarpSignal(ship, crew.Departure.ChargeTicks, departed));
+            if (departed)
             {
                 crew.Evacuated = true;
                 Battle.RemoveShip(ship);

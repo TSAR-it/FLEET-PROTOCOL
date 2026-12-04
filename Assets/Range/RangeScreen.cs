@@ -16,6 +16,10 @@ namespace FleetProtocol.Range
         private CombatObservation observation;
         private Label title;
         private Label ownStatus;
+        private Label sensorStatus;
+        private DropdownField observerPicker;
+        private int requestedObserverId;
+        private Label radarLegend;
         private Button mode;
         private Button restart;
         private Button configure;
@@ -70,8 +74,14 @@ namespace FleetProtocol.Range
 
         private void Update()
         {
-            if (preparing || !Running)
+            if (preparing)
                 return;
+            if (!Running)
+            {
+                if (plot.AnimatingExits)
+                    plot.MarkDirtyRepaint();
+                return;
+            }
 
             accumulator += Time.unscaledDeltaTime;
             const double tickDuration = 1d / BattleSimulation.TicksPerSecond;
@@ -81,10 +91,13 @@ namespace FleetProtocol.Range
                 accumulator -= tickDuration;
                 if (combat)
                 {
+                    var previous = observation;
                     skirmish.Step();
                     UpdateObservation();
+                    RegisterSensorEvents(previous);
                     foreach (DoctrineTrace trace in skirmish.Decisions)
-                        RegisterDecision(trace);
+                        if (observation.OwnShips.Any(ship => ship.Id == trace.ShipId))
+                            RegisterDecision(trace);
                 }
                 else
                     scenario.Step();
@@ -134,6 +147,7 @@ namespace FleetProtocol.Range
             var legend = AddElement(fieldHeader, "range-legend");
             AddLabel(legend, "range-blue", "●  Синий флот");
             AddLabel(legend, "range-amber", "●  Янтарный флот");
+            radarLegend = AddLabel(legend, "range-radar", "◇  Радар");
             plot = new RangePlot();
             plot.AddToClassList("range-plot");
             field.Add(plot);
@@ -146,6 +160,20 @@ namespace FleetProtocol.Range
             elapsed = AddMetric(report, "Время прогона");
             impacts = AddMetric(report, "Попадания");
             collisions = AddMetric(report, "Столкновения");
+            observerPicker = new DropdownField { tooltip = "Корабль наблюдения" };
+            observerPicker.AddToClassList("range-observer");
+            observerPicker.RegisterValueChangedCallback(_ =>
+            {
+                int index = observerPicker.index;
+                if (!combat || index < 0 || index >= observation.AvailableObservers.Count)
+                    return;
+                requestedObserverId = observation.AvailableObservers[index].Id;
+                UpdateObservation();
+                Refresh();
+            });
+            report.Add(observerPicker);
+            sensorStatus = AddLabel(report, "range-muted", "");
+            sensorStatus.AddToClassList("range-sensor-status");
             ownStatus = AddLabel(report, "range-muted", "");
             AddLabel(report, "range-log-title", "Журнал боя");
             contactLog = new ScrollView();
@@ -190,6 +218,7 @@ namespace FleetProtocol.Range
                 scenario = new RangeScenario();
             title.text = combat ? "Тактический бой" : "Испытательный полигон";
             mode.text = combat ? "Полигон P0" : "Бой P1";
+            requestedObserverId = SkirmishScenario.BlueFlagshipId;
             accumulator = 0;
             impactCount = 0;
             collisionCount = 0;
@@ -222,11 +251,26 @@ namespace FleetProtocol.Range
                 : Running ? "Прогон идёт"
                 : "Прогон завершён";
             ownStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
+            radarLegend.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
+            observerPicker.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
+            sensorStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             if (combat)
             {
+                var choices = observation.AvailableObservers.Select(ship => plot.HullName(ship.Id));
+                if (!observerPicker.choices.SequenceEqual(choices))
+                    observerPicker.choices = choices.ToList();
+                var observer = observation.Observer;
+                observerPicker.SetEnabled(observation.AvailableObservers.Count > 1);
+                observerPicker.SetValueWithoutNotify(
+                    observer == null ? "Нет связи" : plot.HullName(observer.Id)
+                );
+                sensorStatus.text =
+                    observer == null
+                        ? "Флагман потерян. Телеметрия прервана."
+                        : $"Радар · {observation.Radar.Count} отметок";
                 ownStatus.text =
                     observation.OwnShips.Count == 0
-                        ? "Свои корабли покинули бой"
+                        ? ""
                         : string.Join(
                             "\n",
                             observation.OwnShips.Select(ship =>
@@ -240,19 +284,55 @@ namespace FleetProtocol.Range
 
         private void UpdateObservation()
         {
-            observation = combat
-                ? CombatObservation.ForFlagship(Battle, SkirmishScenario.Blue, 1)
-                : null;
+            observation = combat ? skirmish.Observe(requestedObserverId) : null;
+            if (observation?.Observer != null)
+                requestedObserverId = observation.Observer.Id;
             plot.Observation = observation;
+        }
+
+        private void RegisterSensorEvents(CombatObservation previous)
+        {
+            if (observation.Observer == null && previous.Observer != null)
+                RegisterEvent("Флагман потерян. Телеметрия прервана.");
+            else if (
+                observation.Observer != null
+                && previous.Observer != null
+                && observation.Observer.Id != previous.Observer.Id
+            )
+                RegisterEvent("Связь потеряна. Наблюдение с флагмана.");
+
+            foreach (ObservedDestruction destruction in observation.Destructions)
+            {
+                RegisterEvent($"{plot.HullName(destruction.ShipId)} · уничтожен");
+                plot.ShowExit(destruction.Position, destroyed: true);
+            }
+
+            foreach (ObservedWarp warp in observation.Warp)
+            {
+                if (!warp.Departed)
+                    continue;
+                string name = warp.ShipId.HasValue ? plot.HullName(warp.ShipId.Value) : "Контакт";
+                RegisterEvent($"{name} · ушёл в варп");
+                plot.ShowExit(warp.Position, destroyed: false);
+            }
+        }
+
+        private void RegisterEvent(string detail)
+        {
+            var entry = AddLogEntry();
+            string time = (Battle.Tick * BattleSimulation.StepSeconds).ToString(
+                "F2",
+                CultureInfo.InvariantCulture
+            );
+            AddLabel(entry, "range-log-time", time + " с");
+            AddLabel(entry, "range-log-detail", detail);
+            contactLog.ScrollTo(entry);
         }
 
         private bool IsObservable(BattleContact contact)
         {
-            return skirmish.IsBlueShip(contact.TargetId)
-                || (
-                    contact.Kind == ContactKind.ShipCollision
-                    && skirmish.IsBlueShip(contact.SourceId)
-                )
+            return CanIdentify(contact.TargetId)
+                || (contact.Kind == ContactKind.ShipCollision && CanIdentify(contact.SourceId))
                 || (
                     observation.Observer != null
                     && System.Numerics.Vector2.DistanceSquared(
@@ -261,6 +341,11 @@ namespace FleetProtocol.Range
                     ) <= 144
                 );
         }
+
+        private bool CanIdentify(int id) =>
+            observation.OwnShips.Any(ship => ship.Id == id)
+            || observation.Enemies.Any(ship => ship.Id == id)
+            || observation.Destructions.Any(ship => ship.ShipId == id);
 
         private void RegisterContact(BattleContact contact)
         {
@@ -279,11 +364,16 @@ namespace FleetProtocol.Range
             AddLabel(
                 entry,
                 "range-log-detail",
-                combat ? kind : $"{kind}  {contact.SourceId:D2} → {contact.TargetId:D2}"
+                combat
+                    ? CanIdentify(contact.TargetId)
+                        ? $"{kind} · {plot.HullName(contact.TargetId)}"
+                        : kind
+                    : $"{kind}  {contact.SourceId:D2} → {contact.TargetId:D2}"
             );
             string energy = contact.Energy.ToString("F1", CultureInfo.InvariantCulture);
             AddLabel(entry, "range-muted", "Энергия контакта · " + energy);
             plot.ShowContact(contact);
+            contactLog.ScrollTo(entry);
         }
 
         private void RegisterDecision(DoctrineTrace trace)

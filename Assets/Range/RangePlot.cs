@@ -13,6 +13,10 @@ namespace FleetProtocol.Range
         private static readonly Color Grid = new Color32(31, 51, 72, 255);
         private static readonly Color Axis = new Color32(53, 78, 105, 255);
         private static readonly Color Shot = new Color32(230, 244, 255, 255);
+        private static readonly Color Radar = new Color32(172, 164, 255, 255);
+        private static readonly Color Destruction = new Color32(255, 103, 83, 255);
+        private readonly List<(SimulationVector Position, bool Destroyed, float Time)> exits =
+            new List<(SimulationVector, bool, float)>();
         private readonly List<(BattleContact Contact, int Tick)> recent =
             new List<(BattleContact, int)>();
         private BattleSimulation battle;
@@ -34,6 +38,7 @@ namespace FleetProtocol.Range
         {
             battle = simulation;
             recent.Clear();
+            exits.Clear();
             Observation = null;
         }
 
@@ -41,6 +46,13 @@ namespace FleetProtocol.Range
         {
             recent.RemoveAll(mark => battle.Tick - mark.Tick >= 24);
             recent.Add((contact, battle.Tick));
+        }
+
+        public bool AnimatingExits => exits.Count > 0;
+
+        public void ShowExit(SimulationVector position, bool destroyed)
+        {
+            exits.Add((position, destroyed, Time.unscaledTime));
         }
 
         private void Draw(MeshGenerationContext context)
@@ -79,6 +91,27 @@ namespace FleetProtocol.Range
                     360
                 );
                 painter.Stroke();
+                foreach (RadarContact contact in Observation.Radar)
+                {
+                    Vector2 position = Project(contact.Position);
+                    Color uncertainty = Radar;
+                    uncertainty.a = 0.42f;
+                    Ring(painter, position, contact.Uncertainty * scale, uncertainty);
+                    painter.lineWidth = 1.6f;
+                    painter.strokeColor = Radar;
+                    painter.BeginPath();
+                    painter.MoveTo(position + Vector2.up * 5);
+                    painter.LineTo(position + Vector2.right * 5);
+                    painter.LineTo(position + Vector2.down * 5);
+                    painter.LineTo(position + Vector2.left * 5);
+                    painter.ClosePath();
+                    painter.Stroke();
+                }
+                foreach (ObservedWarp warp in Observation.Warp)
+                {
+                    if (!warp.Departed)
+                        Ring(painter, Project(warp.Position), 14 + warp.Charge * 10, Radar);
+                }
                 foreach (VisibleShip enemy in Observation.Enemies)
                 {
                     Vector2 position = Project(enemy.Position);
@@ -172,6 +205,33 @@ namespace FleetProtocol.Range
                 Vector2 tip = Project(position);
                 Vector2 tail = Project(position - velocity * 0.045f);
                 Line(painter, tail, tip, Shot);
+            }
+
+            const float exitDuration = 1.4f;
+            float time = Time.unscaledTime;
+            exits.RemoveAll(mark => time - mark.Time >= exitDuration);
+            foreach (var mark in exits)
+            {
+                float progress = (time - mark.Time) / exitDuration;
+                Color color = mark.Destroyed ? Destruction : Radar;
+                color.a = 1 - progress;
+                Vector2 position = Project(mark.Position);
+                Ring(painter, position, 8 + progress * 35, color);
+                if (mark.Destroyed)
+                {
+                    Line(
+                        painter,
+                        position - new Vector2(6, 6),
+                        position + new Vector2(6, 6),
+                        color
+                    );
+                    Line(
+                        painter,
+                        position - new Vector2(-6, 6),
+                        position + new Vector2(-6, 6),
+                        color
+                    );
+                }
             }
 
             foreach (var mark in recent)

@@ -27,6 +27,8 @@ namespace FleetProtocol.Simulation
         public float Mass { get; }
         public float SpeedLimit { get; }
         public MotionState Motion { get; internal set; }
+        public float RadioRange { get; internal set; }
+        public float RadarRange { get; internal set; }
         public ShipSystems Systems { get; internal set; }
         internal Vector2 Thrust { get; set; }
         internal float AngularThrust { get; set; }

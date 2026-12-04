@@ -13,6 +13,7 @@ namespace FleetProtocol.Simulation
         private readonly List<ShipBody> ships = new List<ShipBody>();
         private readonly List<Projectile> projectiles = new List<Projectile>();
         private readonly List<BattleContact> contacts = new List<BattleContact>();
+        private readonly List<ShipBody> destroyedShips = new List<ShipBody>();
         private readonly float restitution;
         private int nextProjectileId = 1;
 
@@ -31,6 +32,7 @@ namespace FleetProtocol.Simulation
         public IReadOnlyList<ShipBody> Ships { get; }
         public IReadOnlyList<Projectile> Projectiles { get; }
         public IReadOnlyList<BattleContact> Contacts { get; }
+        internal IReadOnlyList<ShipBody> DestroyedShips => destroyedShips;
 
         public ShipBody AddShip(
             int id,
@@ -114,6 +116,7 @@ namespace FleetProtocol.Simulation
         public void Step()
         {
             contacts.Clear();
+            destroyedShips.Clear();
             foreach (ShipBody ship in ships)
                 ship.Motion = ship.Motion.Accelerate(
                     ship.Thrust,
@@ -298,7 +301,10 @@ namespace FleetProtocol.Simulation
                 return;
             ship.Systems.Damage(ShipSystems.LocateArmor(ship.Motion.Heading, outward), damage);
             if (ship.Systems.Destroyed)
+            {
+                destroyedShips.Add(ship);
                 RemoveShip(ship);
+            }
         }
 
         private void RequireShip(ShipBody ship)

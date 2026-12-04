@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using Xunit;
 
@@ -107,6 +108,43 @@ namespace FleetProtocol.Simulation.Tests
             int finalTick = scenario.Battle.Tick;
             scenario.Step();
             Assert.Equal(finalTick, scenario.Battle.Tick);
+        }
+
+        [Fact]
+        public void BattleReportsObservableDestructionAndEndsLiveFeedAtFlagshipLoss()
+        {
+            var scenario = new SkirmishScenario();
+            var opening = scenario.Observe(2);
+            Assert.Equal(2, opening.Observer.Id);
+            Assert.Equal(2, opening.AvailableObservers.Count);
+            Assert.Empty(opening.Enemies);
+            Assert.Equal(2, opening.Radar.Count);
+            Assert.All(opening.Radar, contact =>
+            {
+                Assert.Equal(0, contact.SampledTick);
+                Assert.InRange(contact.Uncertainty, 1, 12);
+            });
+
+            bool amberDestructionReported = false;
+            bool lostFlagship = false;
+            for (int i = 0; i < 2400 && scenario.Outcome == BattleOutcome.InProgress; i++)
+            {
+                scenario.Step();
+                var view = scenario.Observe(1);
+                amberDestructionReported |= view.Destructions.Any(ship => ship.ShipId == 3);
+                if (view.Observer == null)
+                {
+                    lostFlagship = true;
+                    Assert.Empty(scenario.Observe(2).AvailableObservers);
+                    Assert.Empty(view.Enemies);
+                    Assert.Empty(view.Radar);
+                }
+            }
+
+            Assert.True(amberDestructionReported);
+            Assert.True(lostFlagship);
+            Assert.Equal(0, scenario.EvacuatedCount);
+            Assert.Equal(BattleOutcome.BlueVictory, scenario.Outcome);
         }
 
         private static ShipSystems Systems() => new ShipSystems(40, 20, 2, 10, 2, 10, 10);

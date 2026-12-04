@@ -253,3 +253,17 @@
     color: #e8f2ff;
     -unity-text-align: upper-left;
 }
+
+.range-radar {
+    color: #aca4ff;
+    margin-left: 13px;
+}
+
+.range-observer {
+    margin-top: 9px;
+}
+
+.range-sensor-status {
+    white-space: normal;
+    margin: 3px 0;
+}
