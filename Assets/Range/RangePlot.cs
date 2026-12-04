@@ -16,6 +16,10 @@ namespace FleetProtocol.Range
         private readonly List<(BattleContact Contact, int Tick)> recent =
             new List<(BattleContact, int)>();
         private BattleSimulation battle;
+        private readonly TacticalArt art = new TacticalArt();
+
+        public string HullName(int shipId) => art.NameOf(shipId);
+
         public CombatObservation Observation { get; set; }
 
         public RangePlot()
@@ -78,34 +82,76 @@ namespace FleetProtocol.Range
                     Vector2 position = Project(enemy.Position);
                     if (enemy.Level == VisualLevel.Bearing)
                     {
-                        painter.strokeColor = Amber;
-                        painter.BeginPath();
-                        painter.Arc(position, 5, 0, 360);
-                        painter.Stroke();
+                        if (art.Bearing != null)
+                            TacticalArt.DrawImage(
+                                context,
+                                art.Bearing,
+                                position,
+                                18,
+                                Vector2.up * -1
+                            );
+                        else
+                            Ring(painter, position, 5, Amber);
+                    }
+                    else if (
+                        enemy.Level == VisualLevel.Detailed
+                        && enemy.Id.HasValue
+                        && art.DrawHull(
+                            context,
+                            enemy.Id.Value,
+                            position,
+                            enemy.Heading,
+                            Mathf.Max(37, enemy.Radius * scale * 4.1f)
+                        )
+                    )
+                    {
+                        Ring(painter, position, Mathf.Max(11, enemy.Radius * scale * 1.2f), Amber);
                     }
                     else
+                    {
+                        Ring(painter, position, Mathf.Max(11, enemy.Radius * scale * 1.2f), Amber);
                         DrawShip(
                             painter,
                             position,
                             SimulationVector.Zero,
                             enemy.Heading,
-                            enemy.Radius,
+                            enemy.Radius * 0.7f,
                             Amber,
                             scale
                         );
+                    }
                 }
             }
 
             foreach (ShipBody ship in Observation?.OwnShips ?? battle.Ships)
-                DrawShip(
-                    painter,
-                    Project(ship.Motion.Position),
-                    ship.Motion.Velocity,
-                    ship.Motion.Heading,
-                    ship.Radius,
-                    ship.Fleet == SkirmishScenario.Blue ? Blue : Amber,
-                    scale
-                );
+            {
+                Vector2 position = Project(ship.Motion.Position);
+                Color color = ship.Fleet == SkirmishScenario.Blue ? Blue : Amber;
+                if (
+                    Observation != null
+                    && art.DrawHull(
+                        context,
+                        ship.Id,
+                        position,
+                        ship.Motion.Heading,
+                        Mathf.Max(37, ship.Radius * scale * 4.1f)
+                    )
+                )
+                {
+                    Ring(painter, position, Mathf.Max(11, ship.Radius * scale * 1.2f), color);
+                    DrawVelocity(painter, position, ship.Motion.Velocity, color, scale);
+                }
+                else
+                    DrawShip(
+                        painter,
+                        position,
+                        ship.Motion.Velocity,
+                        ship.Motion.Heading,
+                        ship.Radius,
+                        color,
+                        scale
+                    );
+            }
 
             painter.lineWidth = 2;
             if (Observation != null)
@@ -154,11 +200,7 @@ namespace FleetProtocol.Range
             var direction = new Vector2(Mathf.Cos(heading), -Mathf.Sin(heading));
             var wing = new Vector2(-direction.y, direction.x);
             float radius = Mathf.Max(7, hullRadius * scale);
-            var velocity = new Vector2(motion.X, -motion.Y);
-            Color trail = color;
-            trail.a = 0.48f;
-            painter.lineWidth = 1;
-            Line(painter, center, center + velocity * scale * 1.7f, trail);
+            DrawVelocity(painter, center, motion, color, scale);
 
             Color interior = color;
             interior.a = 0.21f;
@@ -173,6 +215,31 @@ namespace FleetProtocol.Range
             painter.ClosePath();
             painter.Fill();
             painter.Stroke();
+        }
+
+        private static void Ring(Painter2D painter, Vector2 center, float radius, Color color)
+        {
+            painter.lineWidth = 1;
+            painter.strokeColor = color;
+            painter.BeginPath();
+            painter.Arc(center, radius, 0, 360);
+            painter.Stroke();
+        }
+
+        private static void DrawVelocity(
+            Painter2D painter,
+            Vector2 center,
+            SimulationVector motion,
+            Color color,
+            float scale
+        )
+        {
+            if (motion == SimulationVector.Zero)
+                return;
+            var velocity = new Vector2(motion.X, -motion.Y);
+            color.a = 0.48f;
+            painter.lineWidth = 1;
+            Line(painter, center, center + velocity * scale * 1.7f, color);
         }
 
         private static void Line(Painter2D painter, Vector2 start, Vector2 end, Color color)

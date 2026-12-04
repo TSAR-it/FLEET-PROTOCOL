@@ -1,0 +1,26 @@
+{
+  "catalogVersion": "2.3.0",
+  "catalogSha256": "226d042c01671295103f0fab59abc36fd5d4719fa149df6c5f7a9427838ec96a",
+  "ships": [
+    {
+      "shipId": 1,
+      "modelId": "K-K04",
+      "displayName": "Фотон"
+    },
+    {
+      "shipId": 2,
+      "modelId": "K-K14",
+      "displayName": "Селена"
+    },
+    {
+      "shipId": 3,
+      "modelId": "P-K06",
+      "displayName": "Блиц"
+    },
+    {
+      "shipId": 4,
+      "modelId": "P-K08",
+      "displayName": "Азарт"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 38404403b954586299657b60ced3f3cf
+TextureImporter:
+  serializedVersion: 13
+  mipmaps:
+    enableMipMap: 0
+  isReadable: 0
+  textureType: 8
+  spriteMode: 1
+  spriteMeshType: 0
+  spriteAlignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  alphaIsTransparency: 1
+  textureCompression: 0

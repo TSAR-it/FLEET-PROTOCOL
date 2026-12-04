@@ -191,7 +191,7 @@ namespace FleetProtocol.Range
                         : string.Join(
                             "\n",
                             observation.OwnShips.Select(ship =>
-                                $"{ship.Id:D2}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
+                                $"{plot.HullName(ship.Id)}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
                             )
                         );
             }
