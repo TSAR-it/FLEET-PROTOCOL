@@ -8,6 +8,7 @@ module for that version.
 
 - [Development notes](DEVNOTES.md)
 - [News](NEWS.md)
+- [Play in a browser](http://194.67.101.209:8090/)
 - [WebGL builds](https://github.com/TSAR-it/FLEET-PROTOCOL/releases)
 - [Public project repository](https://github.com/TSAR-it/FLEET-PROTOCOL-PUBLIC)
 
@@ -54,6 +55,12 @@ dotnet run --project Simulation/FleetProtocol.Range -- --skirmish
 
 The P1 scenario uses preset fleets and provisional balance values. The backend
 API currently records P0. The P1 scenario runs locally in the game and runner.
+
+The telemetry panel lets the player switch observation to a ship with a
+two-way radio path to the flagship. Radar estimates include an uncertainty
+area and refresh once per second. The map and log show observed ship
+destruction and warp departures. When the flagship is lost, the battle
+continues under doctrine and the live observation feed ends.
 
 ## Operation preparation
 
@@ -115,6 +122,10 @@ CSharpier formats Unity C# sources, actionlint checks GitHub Actions, and Unity'
 `Assets/Default.ruleset` treats selected C# compiler diagnostics as errors.
 
 ## WebGL
+
+The [preview server](http://194.67.101.209:8090/) automatically installs
+published archives from the public repository. See the [deployment guide](Deploy/WebGL/README.md)
+for the release format, systemd services, and build metadata route.
 
 Pull requests and pushes to `draft` run the code checks and headless simulation tests.
 Pushes to `main` and manual runs on `main`
