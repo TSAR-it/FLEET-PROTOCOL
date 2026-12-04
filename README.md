@@ -29,6 +29,12 @@ ship perspectives, pausing and seeking. It reconstructs the recorded
 starting configuration with the matching simulation version. The
 **Полигон** button opens the sandbox separately.
 
+
+Campaign operations can have a strategic result independent of the fleet
+outcome. Defend Kil against hostile landings, escort the convoy to its warp
+zone, or occupy Terrace only after a fleet victory and all inhabited-site
+landings. Captured systems remain marked on the starmap after reload.
+
 ## P0 flight range
 
 Open `Assets/Scenes/Range.unity` in Unity and press Play. The range runs a fixed
