@@ -15,6 +15,20 @@ module for that version.
 Publish player-facing notes and news in both repositories. Attach verified
 WebGL ZIP archives to the matching GitHub Release in each repository.
 
+## Offline campaign draft
+
+The game opens on the 512-system starmap. Start the current operation from
+the briefing, edit its doctrine, fit the flagship, and run the battle.
+Victory advances the campaign. Hull losses and credits carry over into
+the next operation. The shipyard repairs or replaces ships. Finishing the
+last operation unlocks the faction choice.
+
+The game stores campaign progress and the most recent replay in this
+browser. The replay starts with global visibility and supports historical
+ship perspectives, pausing and seeking. It reconstructs the recorded
+starting configuration with the matching simulation version. The
+**Полигон** button opens the sandbox separately.
+
 ## P0 flight range
 
 Open `Assets/Scenes/Range.unity` in Unity and press Play. The range runs a fixed
@@ -158,7 +172,7 @@ swap. Check the memory available to other applications before starting.
 systemd-run --user --scope --unit=fleet-webgl-build \
   -p MemoryHigh=4100M -p MemoryMax=4500M -p MemorySwapMax=350M \
   env DOTNET_PROCESSOR_COUNT=3 "$UNITY_EDITOR" -batchmode -nographics -quit \
-  -job-worker-count 2 -projectPath "$PWD" -buildTarget WebGL \
+  -job-worker-count 2 -projectPath "$PWD" -buildTarget WebGL -fleetPreview \
   -executeMethod FleetProtocol.Editor.WebGLBuild.Run -logFile -
 ```
 
