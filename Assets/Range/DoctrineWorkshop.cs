@@ -41,6 +41,7 @@ namespace FleetProtocol.Range
         private readonly Label feedback;
         private readonly GraphCanvas canvas;
         private readonly ScrollView edits;
+        private readonly DropdownField palette;
         private readonly Dictionary<string, Vector2> positions = new Dictionary<string, Vector2>();
         private Campaign campaign;
         private List<DoctrineNode> nodes = new List<DoctrineNode>();
@@ -75,6 +76,19 @@ namespace FleetProtocol.Range
                 Load(DoctrineProgram.StandoffText)
             );
             FleetWorkshop.ActionButton(toolbar, "Сохранить доктрину", Save);
+            const string addBlock = "Добавить блок…";
+            var choices = new List<string> { addBlock };
+            choices.AddRange(Titles);
+            palette = new DropdownField(choices, 0);
+            palette.AddToClassList("fpgraph-slot");
+            palette.RegisterValueChangedCallback(_ =>
+            {
+                int index = palette.index - 1;
+                if (index >= 0 && nodes.Count < 64)
+                    AddBlock(Actions[index]);
+                palette.SetValueWithoutNotify(addBlock);
+            });
+            toolbar.Add(palette);
             feedback = CampaignScreen.LabelIn(this, "", "fleet-feedback");
 
             var workspace = new VisualElement();
@@ -227,6 +241,7 @@ namespace FleetProtocol.Range
         private void Rebuild()
         {
             canvas.UpdateGraph(nodes, positions, entry, selected);
+            palette.SetEnabled(nodes.Count < 64);
             RenderInspector();
         }
 
@@ -293,18 +308,6 @@ namespace FleetProtocol.Range
                         );
                 }
                 FleetWorkshop.ActionButton(card, "Удалить блок", () => Remove(node));
-            }
-
-            var palette = FleetWorkshop.Card(edits, "Добавить блок");
-            for (int i = 0; i < Actions.Length; i++)
-            {
-                string action = Actions[i];
-                FleetWorkshop.ActionButton(
-                    palette,
-                    Titles[i],
-                    () => AddBlock(action),
-                    nodes.Count < 64
-                );
             }
         }
 
