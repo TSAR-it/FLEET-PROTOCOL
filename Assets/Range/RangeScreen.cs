@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using FleetProtocol.Simulation;
@@ -27,6 +28,13 @@ namespace FleetProtocol.Range
         private CampaignScreen campaign;
         private bool onGalaxy;
         private bool campaignOperation;
+        private bool training;
+        private bool trainingPaused;
+        private int trainingSpeed;
+        private VisualElement trainingControls;
+        private Button trainingPlay;
+        private Button trainingStep;
+        private Button trainingRate;
         private string operationName;
         private bool replaying;
         private bool replayPaused;
@@ -97,42 +105,22 @@ namespace FleetProtocol.Range
                 AdvanceReplaySeek();
                 return;
             }
-            if (!Running || (replaying && replayPaused))
+            if (!Running || (replaying && replayPaused) || (training && trainingPaused))
             {
                 if (plot.AnimatingEffects)
                     plot.MarkDirtyRepaint();
                 return;
             }
 
-            accumulator += Time.unscaledDeltaTime;
+            accumulator += Time.unscaledDeltaTime * (training ? trainingSpeed : 1);
             const double tickDuration = 1d / BattleSimulation.TicksPerSecond;
+            if (training)
+                accumulator = Math.Min(accumulator, 8 * tickDuration);
             bool advanced = false;
             while (accumulator >= tickDuration && Running)
             {
                 accumulator -= tickDuration;
-                if (combat)
-                {
-                    var previous = observation;
-                    skirmish.Step();
-                    UpdateObservation();
-                    RegisterSensorEvents(previous);
-                    foreach (DoctrineTrace trace in skirmish.Decisions)
-                        if (
-                            (
-                                !observation.IsSpectating
-                                || observation.Observer?.Fleet == SkirmishScenario.Blue
-                            ) && observation.OwnShips.Any(ship => ship.Id == trace.ShipId)
-                        )
-                            RegisterDecision(trace);
-                }
-                else
-                    scenario.Step();
-
-                foreach (BattleContact contact in Battle.Contacts)
-                {
-                    if (!combat || IsObservable(contact))
-                        RegisterContact(contact);
-                }
+                AdvanceTick();
                 advanced = true;
             }
 
@@ -142,6 +130,31 @@ namespace FleetProtocol.Range
                     campaign.Save();
                 Refresh();
             }
+        }
+
+        private void AdvanceTick()
+        {
+            if (combat)
+            {
+                var previous = observation;
+                skirmish.Step();
+                UpdateObservation();
+                RegisterSensorEvents(previous);
+                foreach (DoctrineTrace trace in skirmish.Decisions)
+                    if (
+                        (
+                            !observation.IsSpectating
+                            || observation.Observer?.Fleet == SkirmishScenario.Blue
+                        ) && observation.OwnShips.Any(ship => ship.Id == trace.ShipId)
+                    )
+                        RegisterDecision(trace);
+            }
+            else
+                scenario.Step();
+
+            foreach (BattleContact contact in Battle.Contacts)
+                if (!combat || IsObservable(contact))
+                    RegisterContact(contact);
         }
 
         private void BuildInterface(VisualElement root)
@@ -160,7 +173,14 @@ namespace FleetProtocol.Range
             {
                 if (onGalaxy)
                 {
-                    campaignOperation = false;
+                    training = campaign.Data.CanTrain;
+                    combat = training;
+                    Restart();
+                    return;
+                }
+                if (training)
+                {
+                    training = false;
                     combat = false;
                     Restart();
                     return;
@@ -264,6 +284,23 @@ namespace FleetProtocol.Range
             timeline.RegisterValueChangedCallback(evt => RequestSeek(evt.newValue));
             replayControls.Add(timeline);
 
+            trainingControls = AddElement(root, "campaign-replay");
+            trainingPlay = FleetWorkshop.ActionButton(trainingControls, "Старт", () =>
+            {
+                trainingPaused = !trainingPaused;
+                Refresh();
+            });
+            trainingStep = FleetWorkshop.ActionButton(trainingControls, "Один тик", () =>
+            {
+                AdvanceTick();
+                Refresh();
+            });
+            trainingRate = FleetWorkshop.ActionButton(trainingControls, "Скорость ×1", () =>
+            {
+                trainingSpeed = trainingSpeed == 4 ? 1 : trainingSpeed * 2;
+                Refresh();
+            });
+
             preparation = new BattlePreparation(plot.Refit, StartBattle, () =>
             {
                 ShowGalaxy();
@@ -304,6 +341,8 @@ namespace FleetProtocol.Range
             onGalaxy = true;
             confirmExit = false;
             replaying = false;
+            training = false;
+            trainingControls.style.display = DisplayStyle.None;
             seekTick = -1;
             replayControls.style.display = DisplayStyle.None;
             preparing = false;
@@ -413,16 +452,24 @@ namespace FleetProtocol.Range
             mode.style.display = campaignOperation ? DisplayStyle.None : DisplayStyle.Flex;
             restart.style.display = campaignOperation ? DisplayStyle.None : DisplayStyle.Flex;
             if (combat)
-                skirmish = campaignOperation
-                    ? campaign.Data.LaunchFleet()
+                skirmish =
+                    campaignOperation ? campaign.Data.LaunchFleet()
+                    : training ? campaign.Data.OpenTraining()
                     : new SkirmishScenario(doctrine, weapon);
             else
                 scenario = new RangeScenario();
             title.text =
                 campaignOperation ? operationName
+                : training ? "Полигон флота"
                 : combat ? "Тактический бой"
                 : "Испытательный полигон";
-            mode.text = combat ? "Полигон P0" : "Бой P1";
+            mode.text =
+                training ? "Диагностика P0"
+                : combat ? "Полигон P0"
+                : "Бой P1";
+            trainingSpeed = 1;
+            trainingPaused = true;
+            trainingControls.style.display = training ? DisplayStyle.Flex : DisplayStyle.None;
             requestedObserverId = combat ? skirmish.FlagshipId : (int?)null;
             accumulator = 0;
             impactCount = 0;
@@ -533,13 +580,20 @@ namespace FleetProtocol.Range
             else if (campaignOperation && !Running)
                 home.text = "Итоги операции";
             configure.style.display =
-                combat && !campaignOperation && !replaying && !Running
+                combat && !campaignOperation && !training && !replaying && !Running
                     ? DisplayStyle.Flex
                     : DisplayStyle.None;
             if (replaying)
             {
                 timeline.SetValueWithoutNotify(Battle.Tick);
                 replayPlay.text = replayPaused || !Running ? "Смотреть" : "Пауза";
+            }
+            if (training)
+            {
+                trainingPlay.text = trainingPaused ? "Старт" : "Пауза";
+                trainingPlay.SetEnabled(Running);
+                trainingStep.SetEnabled(Running && trainingPaused);
+                trainingRate.text = $"Скорость ×{trainingSpeed}";
             }
             plot.MarkDirtyRepaint();
         }

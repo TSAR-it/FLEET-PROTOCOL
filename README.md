@@ -28,8 +28,10 @@ strategic objective advances the campaign toward the final faction choice.
 The game stores campaign progress and the most recent replay in this
 browser. The replay starts with global visibility and supports historical
 ship perspectives, pausing and seeking. It reconstructs the recorded
-starting configuration with the matching simulation version. The
-**Полигон** button opens the sandbox separately.
+starting configuration with the matching simulation version. **Полигон**
+loads the equipped fleet and its saved doctrines for free practice. Start,
+pause, step one tick, or change the speed without spending campaign resources.
+**Диагностика P0** opens the original instrumented range.
 
 
 Campaign operations can have a strategic result independent of the fleet

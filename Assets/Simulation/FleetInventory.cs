@@ -379,10 +379,7 @@ namespace FleetProtocol.Simulation
         {
             if (!CanLaunch)
                 throw new InvalidOperationException(LaunchBlocker);
-            var fleet = state
-                .fleet.Where(ship => ship.deployed)
-                .Select(ship => ship.Copy())
-                .ToArray();
+            var fleet = DeploymentSnapshot();
             string[] reserves = { DoctrineAt(1), DoctrineAt(2) };
             activeReplay = new CampaignReplay
             {
@@ -403,6 +400,26 @@ namespace FleetProtocol.Simulation
             );
             return active;
         }
+
+        public bool CanTrain =>
+            catalog != null
+            && active == null
+            && state.fleet.Any(ship => ship.id == Flagship && ship.deployed);
+
+        public SkirmishScenario OpenTraining() =>
+            CanTrain
+                ? new SkirmishScenario(
+                    DoctrineProgram.Parse(Doctrine),
+                    null,
+                    catalog,
+                    DeploymentSnapshot(),
+                    Flagship,
+                    new[] { DoctrineAt(1), DoctrineAt(2) }
+                )
+                : null;
+
+        private FleetShip[] DeploymentSnapshot() =>
+            state.fleet.Where(ship => ship.deployed).Select(ship => ship.Copy()).ToArray();
 
         private FleetShip Owned(int id) =>
             active == null ? Array.Find(state.fleet, ship => ship.id == id) : null;

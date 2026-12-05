@@ -228,6 +228,32 @@ namespace FleetProtocol.Simulation.Tests
             );
         }
 
+        [Fact]
+        public void TrainingUsesTheOwnedFleetAndLeavesTheCampaignUntouched()
+        {
+            var campaign = new Campaign(catalog: LoadCatalog());
+            var model = campaign.ShipyardStock.First(campaign.Available);
+            Assert.Empty(campaign.BuyShip(model.id));
+            int flagship = campaign.Fleet.Last().id;
+            Assert.Empty(campaign.SetDeployed(flagship, true));
+            Assert.Empty(campaign.SetFlagship(flagship));
+            var saved = JsonSerializer.Serialize(campaign.Snapshot(), Fields);
+
+            var training = campaign.OpenTraining();
+            Assert.NotNull(training);
+            Assert.Equal(flagship, training.FlagshipId);
+            Assert.Equal(model.id, training.Roster[flagship].id);
+            Assert.True(training.SwitchDoctrine(1));
+            for (int tick = 0; tick < 2400 && !training.IsComplete; tick++)
+                training.Step();
+
+            Assert.True(training.IsComplete);
+            Assert.False(campaign.Settle(training));
+            Assert.Equal(saved, JsonSerializer.Serialize(campaign.Snapshot(), Fields));
+            Assert.NotNull(campaign.LaunchFleet());
+            Assert.Null(campaign.OpenTraining());
+        }
+
         private static readonly JsonSerializerOptions Fields = new JsonSerializerOptions
         {
             IncludeFields = true,

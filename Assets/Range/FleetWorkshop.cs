@@ -257,7 +257,7 @@ namespace FleetProtocol.Range
             return card;
         }
 
-        internal static void ActionButton(
+        internal static Button ActionButton(
             VisualElement parent,
             string title,
             Action run,
@@ -269,6 +269,7 @@ namespace FleetProtocol.Range
             button.AddToClassList("fleet-action");
             button.SetEnabled(enabled);
             parent.Add(button);
+            return button;
         }
     }
 }
