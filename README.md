@@ -20,8 +20,9 @@ WebGL ZIP archives to the matching GitHub Release in each repository.
 The campaign opens on the 512-system starmap. **Флот** configures the launch
 roster, flagship, formation lane, and installed weapon. **Верфь** buys hulls
 from the Liore selection, buys replacement weapons, repairs armor and hull, and
-replenishes ammunition. **FPGraph** edits the fleet doctrine as a node graph or
-text. **Карта** returns to the operation briefing. Victory or a successful
+replenishes ammunition. **FPGraph** builds the primary and two reserve
+doctrines with movable blocks and connections. Connect each condition's
+yes and no outputs, then save. **Карта** returns to the operation briefing. Victory or a successful
 strategic objective advances the campaign toward the final faction choice.
 
 The game stores campaign progress and the most recent replay in this
@@ -99,13 +100,13 @@ has a gifted frigate in reserve.
 
 ## Operation preparation
 
-Open **Бой P1** to prepare a fleet. Select **Сближение** or **Дальний бой**,
-edit the doctrine, configure the flagship's mandatory bow slot, and select
-**Начать операцию**. The combat log records the selected graph node and order
+The sandbox **Бой P1** retains a text editor and a single flagship fitting
+for diagnosis. The campaign briefing uses the saved block diagram and the
+equipped fleet. Select **Начать операцию** to deploy. The combat log records the selected graph node and order
 when a ship changes its decision. After the battle, **Подготовка** returns to
 the setup screen.
 
-The first FPGraph text format uses one entry, named nodes, `if … then … else …`
+The internal FPGraph format uses one entry, named nodes, `if … then … else …`
 branches, and `advance`, `engage <distance>`, `hold`, and `withdraw` actions.
 Conditions read identified contacts, a ship's own ammunition count, and hull
 percentage. The validator rejects unknown references, cycles and invalid
