@@ -101,6 +101,20 @@ namespace FleetProtocol.Simulation
         public IReadOnlyList<FleetShip> Fleet => state.fleet.Select(ship => ship.Copy()).ToArray();
         public int Flagship => state.fleetFlagship;
         public string Doctrine => state.doctrine ?? DoctrineProgram.AssaultText;
+        public const int DoctrineSlots = 3;
+
+        public string DoctrineAt(int slot) =>
+            slot switch
+            {
+                0 => Doctrine,
+                1 => GetReserve(0)?.source ?? DoctrineProgram.StandoffText,
+                2 => GetReserve(1)?.source ?? "entry retreat\nretreat: withdraw",
+                _ => throw new ArgumentOutOfRangeException(nameof(slot)),
+            };
+
+        private DoctrineProfile GetReserve(int index) =>
+            state.reserves != null && state.reserves.Length > index ? state.reserves[index] : null;
+
         public IReadOnlyList<FleetHull> ShipyardStock =>
             catalog.variants.Where(hull => hull.sold).ToArray();
         public int CareerRank =>
@@ -296,6 +310,71 @@ namespace FleetProtocol.Simulation
             }
         }
 
+        public IReadOnlyList<DoctrinePosition> PositionsAt(int slot)
+        {
+            var positions = slot == 0 ? state.graphPositions : GetReserve(slot - 1)?.positions;
+            return positions?.Select(position => position.Copy()).ToArray()
+                ?? Array.Empty<DoctrinePosition>();
+        }
+
+        public string SaveGraph(
+            int slot,
+            string entry,
+            IReadOnlyList<DoctrineNode> nodes,
+            IReadOnlyList<DoctrinePosition> positions
+        )
+        {
+            if (active != null || slot < 0 || slot >= DoctrineSlots)
+                return "Схема недоступна для редактирования.";
+            if (string.IsNullOrEmpty(entry))
+                return "Соедините блок «Старт» со входом первого блока.";
+            if (
+                nodes.Any(node =>
+                    node.IsCondition
+                    && (string.IsNullOrEmpty(node.Yes) || string.IsNullOrEmpty(node.No))
+                )
+            )
+                return "Соедините оба выхода каждого условия.";
+            string source =
+                $"entry {entry}\n" + string.Join("\n", nodes.Select(node => node.ToSource()));
+            try
+            {
+                DoctrineProgram.Parse(source);
+            }
+            catch (FormatException error)
+            {
+                return error.Message;
+            }
+
+            var layout = positions
+                .Where(position =>
+                    !string.IsNullOrWhiteSpace(position.id)
+                    && float.IsFinite(position.x)
+                    && float.IsFinite(position.y)
+                    && position.x >= 0
+                    && position.y >= 0
+                )
+                .Take(65)
+                .Select(position => position.Copy())
+                .ToArray();
+            if (slot == 0)
+            {
+                state.doctrine = source;
+                state.graphPositions = layout;
+            }
+            else
+            {
+                if (state.reserves == null || state.reserves.Length != DoctrineSlots - 1)
+                    Array.Resize(ref state.reserves, DoctrineSlots - 1);
+                state.reserves[slot - 1] = new DoctrineProfile
+                {
+                    source = source,
+                    positions = layout,
+                };
+            }
+            return "";
+        }
+
         public SkirmishScenario LaunchFleet()
         {
             if (!CanLaunch)
@@ -304,6 +383,7 @@ namespace FleetProtocol.Simulation
                 .fleet.Where(ship => ship.deployed)
                 .Select(ship => ship.Copy())
                 .ToArray();
+            string[] reserves = { DoctrineAt(1), DoctrineAt(2) };
             activeReplay = new CampaignReplay
             {
                 version = 3,
@@ -311,13 +391,15 @@ namespace FleetProtocol.Simulation
                 doctrine = Doctrine,
                 ships = fleet,
                 fleetFlagship = Flagship,
+                reserveDoctrines = reserves,
             };
             active = new SkirmishScenario(
                 DoctrineProgram.Parse(Doctrine),
                 Current,
                 catalog,
                 fleet,
-                Flagship
+                Flagship,
+                reserves
             );
             return active;
         }

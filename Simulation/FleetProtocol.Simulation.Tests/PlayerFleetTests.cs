@@ -52,6 +52,11 @@ namespace FleetProtocol.Simulation.Tests
             Assert.True(
                 battle.Battle.Ships.Single(ship => ship.Id == bought.id).Motion.Position.Y < -20
             );
+            Assert.True(battle.SwitchDoctrine(1));
+            Assert.Equal(6, battle.CommandPoints);
+            battle.Step();
+            Assert.True(battle.SwitchDoctrine(0));
+            Assert.Equal(4, battle.CommandPoints);
             Assert.NotEmpty(loaded.SetDeployed(bought.id, false));
             Assert.NotEmpty(loaded.SaveDoctrine(DoctrineProgram.AssaultText));
             for (int step = 0; step < 3600 && !battle.IsComplete; step++)
@@ -68,6 +73,8 @@ namespace FleetProtocol.Simulation.Tests
                 replay.Step();
             Assert.Equal(battle.Outcome, replay.Outcome);
             Assert.Equal(battle.Battle.Tick, replay.Battle.Tick);
+            Assert.Equal(battle.DoctrineOrders.ToArray(), replay.DoctrineOrders.ToArray());
+            Assert.Equal(battle.CommandPoints, replay.CommandPoints);
             var damaged = loaded.Fleet.FirstOrDefault(ship => loaded.RepairPrice(ship) > 0);
             if (damaged != null)
             {
@@ -171,6 +178,54 @@ namespace FleetProtocol.Simulation.Tests
 
             Assert.True(campaign.Controls("D2-01"));
             Assert.True(campaign.DeclareFaction("ФЗИ"));
+        }
+
+        [Fact]
+        public void AVisualReserveGraphSavesItsLayoutAndItsOrderReachesOnlyConnectedShips()
+        {
+            var catalog = LoadCatalog();
+            var data = new Campaign(catalog: catalog);
+            var positions = new[]
+            {
+                new DoctrinePosition
+                {
+                    id = "hold",
+                    x = 209,
+                    y = 110,
+                },
+            };
+            var blocks = new[]
+            {
+                new DoctrineNode { Id = "hold", Action = "hold" },
+            };
+            Assert.Empty(data.SaveGraph(1, "hold", blocks, positions));
+            Assert.NotEmpty(data.SaveGraph(1, null, blocks, positions));
+            var disconnected = new[]
+            {
+                new DoctrineNode
+                {
+                    Id = "check",
+                    Action = "contact",
+                    No = "check",
+                },
+            };
+            Assert.NotEmpty(data.SaveGraph(1, "check", disconnected, positions));
+            Assert.Empty(data.SetLane(1, DeploymentLane.Left));
+            Assert.Empty(data.SetLane(2, DeploymentLane.Right));
+
+            var restored = new Campaign(RoundTrip(data.Snapshot()), catalog);
+            Assert.Equal("entry hold\nhold: hold", restored.DoctrineAt(1));
+            Assert.Equal(209, Assert.Single(restored.PositionsAt(1)).x);
+            var battle = restored.LaunchFleet();
+            Assert.True(battle.SwitchDoctrine(1));
+            battle.Step();
+
+            Assert.Contains(battle.Decisions, trace =>
+                trace.ShipId == 1 && trace.Decision.Order == DoctrineOrder.Hold
+            );
+            Assert.Contains(battle.Decisions, trace =>
+                trace.ShipId == 2 && trace.Decision.Order == DoctrineOrder.Advance
+            );
         }
 
         private static readonly JsonSerializerOptions Fields = new JsonSerializerOptions

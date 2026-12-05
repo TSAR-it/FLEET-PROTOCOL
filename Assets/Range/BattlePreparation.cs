@@ -13,11 +13,17 @@ namespace FleetProtocol.Range
         private readonly DropdownField equipment;
         private readonly Label feedback;
         private readonly VisualElement sandboxFit;
+        private readonly VisualElement sandboxGraph;
+        private readonly VisualElement campaignGraph;
         private Campaign campaign;
         private readonly Label manifest;
         private readonly Label fitTitle;
 
-        public BattlePreparation(FlagshipRefit refit, Action<DoctrineProgram, WeaponFit> start)
+        public BattlePreparation(
+            FlagshipRefit refit,
+            Action<DoctrineProgram, WeaponFit> start,
+            Action openGraph
+        )
         {
             this.refit = refit;
             AddToClassList("battle-setup");
@@ -26,17 +32,24 @@ namespace FleetProtocol.Range
             graphPanel.AddToClassList("battle-setup-graph");
             Add(graphPanel);
             graphPanel.Add(Heading("Доктрина синего флота"));
+            sandboxGraph = new VisualElement();
+            sandboxGraph.AddToClassList("battle-setup-editor");
+            graphPanel.Add(sandboxGraph);
+            campaignGraph = new VisualElement();
+            campaignGraph.Add(Description("Вылет использует сохранённую блок-схему флота."));
+            campaignGraph.Add(ActionButton("Открыть FPGraph", openGraph));
+            graphPanel.Add(campaignGraph);
             var presets = new VisualElement();
             presets.AddToClassList("range-actions");
-            graphPanel.Add(presets);
+            sandboxGraph.Add(presets);
             graph = new TextField { multiline = true, value = DoctrineProgram.AssaultText };
             graph.AddToClassList("battle-graph-text");
             presets.Add(ActionButton("Сближение", () => graph.value = DoctrineProgram.AssaultText));
             presets.Add(
                 ActionButton("Дальний бой", () => graph.value = DoctrineProgram.StandoffText)
             );
-            graphPanel.Add(graph);
-            graphPanel.Add(
+            sandboxGraph.Add(graph);
+            sandboxGraph.Add(
                 Description(
                     "Узлы выполняются сверху по переходам от entry. Команда engage задаёт дистанцию. hold удерживает исходную позицию, withdraw ведёт к варп-зоне."
                 )
@@ -83,7 +96,7 @@ namespace FleetProtocol.Range
 
                     try
                     {
-                        var doctrine = DoctrineProgram.Parse(graph.value);
+                        var doctrine = DoctrineProgram.Parse(campaign?.Doctrine ?? graph.value);
                         feedback.text = "";
                         start(doctrine, fit);
                     }
@@ -102,6 +115,8 @@ namespace FleetProtocol.Range
             campaign = data;
             fitTitle.text = data == null ? "Комплектация флагмана" : "Состав вылета";
             sandboxFit.style.display = data == null ? DisplayStyle.Flex : DisplayStyle.None;
+            sandboxGraph.style.display = data == null ? DisplayStyle.Flex : DisplayStyle.None;
+            campaignGraph.style.display = data == null ? DisplayStyle.None : DisplayStyle.Flex;
             manifest.style.display = data == null ? DisplayStyle.None : DisplayStyle.Flex;
             if (data == null)
             {
@@ -109,7 +124,6 @@ namespace FleetProtocol.Range
                 return;
             }
 
-            graph.value = data.Doctrine;
             feedback.text = "";
             manifest.text = string.Join(
                 "\n",

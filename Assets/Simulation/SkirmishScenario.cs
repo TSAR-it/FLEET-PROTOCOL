@@ -46,6 +46,7 @@ namespace FleetProtocol.Simulation
         private readonly List<Combatant> crews = new List<Combatant>();
 
         private readonly DoctrineProgram commandProgram;
+        private readonly FleetDoctrineControl command;
         private readonly PlanetaryLanding landing;
         private readonly ConvoyEscort convoy;
         private readonly bool allowSurrender;
@@ -60,9 +61,23 @@ namespace FleetProtocol.Simulation
             CampaignOperation operation,
             FleetCatalog catalog,
             FleetShip[] ships,
-            int flagshipId
+            int flagshipId,
+            string[] reserveDoctrines = null,
+            DoctrineSwitch[] doctrineOrders = null
         )
-            : this(doctrine, null, operation, 0, 0, true, catalog, ships, flagshipId) { }
+            : this(
+                doctrine,
+                null,
+                operation,
+                0,
+                0,
+                true,
+                catalog,
+                ships,
+                flagshipId,
+                reserveDoctrines,
+                doctrineOrders
+            ) { }
 
         internal SkirmishScenario(
             DoctrineProgram doctrine,
@@ -73,10 +88,18 @@ namespace FleetProtocol.Simulation
             bool configureObjectives = true,
             FleetCatalog catalog = null,
             FleetShip[] ships = null,
-            int flagshipId = BlueFlagshipId
+            int flagshipId = BlueFlagshipId,
+            string[] reserveDoctrines = null,
+            DoctrineSwitch[] doctrineOrders = null
         )
         {
             commandProgram = doctrine ?? DoctrineProgram.Assault;
+            if (reserveDoctrines != null)
+                command = new FleetDoctrineControl(
+                    commandProgram,
+                    reserveDoctrines,
+                    doctrineOrders
+                );
             FlagshipId = flagshipId;
             Battle = new BattleSimulation();
             allowSurrender = configureObjectives && operation != null;
@@ -118,6 +141,18 @@ namespace FleetProtocol.Simulation
                 convoy = new ConvoyEscort(Battle);
             sensors.Sweep(Battle);
         }
+
+        public bool HasDoctrineControl => command != null;
+        public int ActiveDoctrine => command?.Active ?? 0;
+        public int CommandPoints => command?.Points ?? 0;
+        public IReadOnlyList<DoctrineSwitch> DoctrineOrders =>
+            command?.Orders ?? Array.Empty<DoctrineSwitch>();
+
+        public bool CanSwitchDoctrine(int slot) =>
+            !IsComplete && command?.CanSwitch(Battle, FlagshipId, slot) == true;
+
+        public bool SwitchDoctrine(int slot) =>
+            !IsComplete && command?.Switch(Battle, FlagshipId, slot) == true;
 
         public int FlagshipId { get; }
         public IReadOnlyDictionary<int, FleetHull> Roster => roster;
@@ -182,6 +217,7 @@ namespace FleetProtocol.Simulation
             decisions.Clear();
             warpSignals.Clear();
             SurrenderedFleet = null;
+            command?.BeginTick(Battle, FlagshipId);
             landing?.Prepare(Battle);
             convoy?.Prepare(Battle);
             foreach (Combatant crew in crews)
@@ -313,7 +349,12 @@ namespace FleetProtocol.Simulation
 
             bool canWithdraw = systems.MainDriveAvailable;
             ShipBody target = FindTarget(ship);
-            var doctrine = ship.Fleet == Blue ? commandProgram : DoctrineProgram.Assault;
+            if (ship.Fleet == Blue && command != null && command.Receivers.Contains(ship.Id))
+                crew.DoctrineSlot = command.Active;
+            var doctrine =
+                ship.Fleet == Blue
+                    ? command?.Program(crew.DoctrineSlot) ?? commandProgram
+                    : DoctrineProgram.Assault;
             DoctrineDecision decision = doctrine.Evaluate(
                 target != null,
                 systems.Hull * 100 / systems.HullCapacity,
@@ -501,6 +542,7 @@ namespace FleetProtocol.Simulation
 
             internal ShipBody Ship { get; }
             internal Vector2 StartPosition { get; }
+            internal int DoctrineSlot { get; set; }
             internal string LastNode { get; set; }
             internal int NextShot { get; set; }
             internal WarpDeparture Departure { get; } = new WarpDeparture();

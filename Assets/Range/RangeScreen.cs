@@ -50,6 +50,9 @@ namespace FleetProtocol.Range
         private Label elapsed;
         private Label status;
         private Label objectiveStatus;
+        private VisualElement commandToolbar;
+        private Label commandPoints;
+        private readonly Button[] doctrineSwitch = new Button[Campaign.DoctrineSlots];
         private Label impacts;
         private Label collisions;
         private GameObject interfaceHost;
@@ -186,6 +189,26 @@ namespace FleetProtocol.Range
             AddLabel(legend, "range-amber", "●  Янтарный флот");
             radarLegend = AddLabel(legend, "range-radar", "◇  Радар");
             objectiveStatus = AddLabel(field, "range-objective", "");
+            commandToolbar = AddElement(field, "range-command-controls");
+            commandPoints = AddLabel(commandToolbar, "range-muted", "");
+            for (int i = 0; i < doctrineSwitch.Length; i++)
+            {
+                int slot = i;
+                var button = new Button(() =>
+                {
+                    if (skirmish.SwitchDoctrine(slot))
+                    {
+                        RegisterEvent("Смена доктрины · " + DoctrineWorkshop.SlotNames[slot]);
+                        Refresh();
+                    }
+                })
+                {
+                    text = DoctrineWorkshop.SlotNames[slot],
+                };
+                button.AddToClassList("range-restart");
+                doctrineSwitch[slot] = button;
+                commandToolbar.Add(button);
+            }
             plot = new RangePlot();
             plot.AddToClassList("range-plot");
             field.Add(plot);
@@ -241,7 +264,11 @@ namespace FleetProtocol.Range
             timeline.RegisterValueChangedCallback(evt => RequestSeek(evt.newValue));
             replayControls.Add(timeline);
 
-            preparation = new BattlePreparation(plot.Refit, StartBattle);
+            preparation = new BattlePreparation(plot.Refit, StartBattle, () =>
+            {
+                ShowGalaxy();
+                campaign.OpenDoctrine();
+            });
             root.Add(preparation);
             campaign = new CampaignScreen(
                 () =>
@@ -371,11 +398,6 @@ namespace FleetProtocol.Range
         {
             doctrine = program;
             weapon = fit;
-            if (campaignOperation)
-            {
-                campaign.Data.SaveDoctrine(program.Source);
-                campaign.Save();
-            }
             Restart();
         }
 
@@ -457,6 +479,18 @@ namespace FleetProtocol.Range
                         ? "Стратегическая цель выполнена"
                         : "Стратегическая цель сорвана"
                     : $"{task} · Захвачено {captured}/{skirmish.LandingSites.Count}";
+            }
+            bool showCommand = combat && skirmish.HasDoctrineControl;
+            commandToolbar.style.display = showCommand ? DisplayStyle.Flex : DisplayStyle.None;
+            if (showCommand)
+            {
+                commandPoints.text = $"CP {skirmish.CommandPoints}";
+                for (int i = 0; i < doctrineSwitch.Length; i++)
+                {
+                    doctrineSwitch[i]
+                        .EnableInClassList("range-doctrine-active", i == skirmish.ActiveDoctrine);
+                    doctrineSwitch[i].SetEnabled(!replaying && skirmish.CanSwitchDoctrine(i));
+                }
             }
             ownStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             radarLegend.style.display =

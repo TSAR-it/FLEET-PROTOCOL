@@ -58,6 +58,8 @@ namespace FleetProtocol.Simulation
         public string[] modules;
         public FleetAmmo[] ammo;
         public string doctrine;
+        public DoctrinePosition[] graphPositions;
+        public DoctrineProfile[] reserves;
         public string[] controlledSystems = Array.Empty<string>();
     }
 
@@ -73,6 +75,8 @@ namespace FleetProtocol.Simulation
         public string module;
         public FleetShip[] ships;
         public int fleetFlagship;
+        public string[] reserveDoctrines;
+        public DoctrineSwitch[] doctrineOrders;
 
         public bool Available =>
             ticks > 0
@@ -106,7 +110,9 @@ namespace FleetProtocol.Simulation
                         Campaign.Operations[operation],
                         catalog,
                         ships,
-                        fleetFlagship
+                        fleetFlagship,
+                        reserveDoctrines,
+                        doctrineOrders
                     );
                 }
                 catch (FormatException)
@@ -402,6 +408,8 @@ namespace FleetProtocol.Simulation
                 state.operation++;
             }
             activeReplay.ticks = battle.Battle.Tick;
+            if (activeReplay.version == 3)
+                activeReplay.doctrineOrders = battle.DoctrineOrders.ToArray();
             state.lastReplay = activeReplay;
             active = null;
             return true;
@@ -441,6 +449,10 @@ namespace FleetProtocol.Simulation
                     .ammo?.Select(item => new FleetAmmo { id = item.id, quantity = item.quantity })
                     .ToArray(),
                 doctrine = saved.doctrine,
+                reserves = saved.reserves?.Select(profile => profile?.Copy()).ToArray(),
+                graphPositions = saved
+                    .graphPositions?.Select(position => position.Copy())
+                    .ToArray(),
                 controlledSystems =
                     saved.controlledSystems == null
                         ? Array.Empty<string>()
@@ -450,6 +462,12 @@ namespace FleetProtocol.Simulation
         private static CampaignReplay CopyReplay(CampaignReplay replay)
         {
             replay.ships = replay.ships?.Select(ship => ship.Copy()).ToArray();
+            replay.reserveDoctrines =
+                replay.reserveDoctrines == null ? null : (string[])replay.reserveDoctrines.Clone();
+            replay.doctrineOrders =
+                replay.doctrineOrders == null
+                    ? null
+                    : (DoctrineSwitch[])replay.doctrineOrders.Clone();
             return replay;
         }
     }

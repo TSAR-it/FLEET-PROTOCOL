@@ -379,8 +379,7 @@
     min-height: 0;
 }
 
-.fleet-column,
-.fleet-code-panel {
+.fleet-column {
     flex-basis: 0;
     flex-grow: 1;
     min-width: 0;
@@ -427,16 +426,27 @@
     background-color: #0a1626;
 }
 
-.fpgraph-node {
+.fpgraph-board {
+    flex-grow: 3;
+}
+
+.fpgraph-inspector {
+    min-width: 220px;
+}
+
+.fpgraph-block {
     position: absolute;
-    width: 29%;
-    height: 66px;
+    width: 174px;
+    height: 108px;
     color: #e4f2ff;
-    white-space: normal;
     background-color: #20394f;
     border-width: 1px;
     border-color: #426481;
     border-radius: 6px;
+}
+
+.fpgraph-condition {
+    background-color: #28334d;
 }
 
 .fpgraph-selected {
@@ -444,6 +454,91 @@
     background-color: #23465d;
 }
 
-.fleet-code-panel .battle-graph-text {
-    min-height: 230px;
+.fpgraph-handle {
+    -unity-font-style: bold;
+    font-size: 15px;
+    padding: 5px 7px;
+    margin-top: 21px;
+    white-space: normal;
+}
+
+.fpgraph-description {
+    font-size: 12px;
+    color: #c2d5e8;
+    margin: 0 7px;
+    white-space: normal;
+}
+
+.fpgraph-input,
+.fpgraph-port {
+    position: absolute;
+    height: 19px;
+    border-width: 1px;
+    border-color: #496680;
+    border-radius: 4px;
+    background-color: #122335;
+    -unity-text-align: middle-center;
+}
+
+.fpgraph-input {
+    top: 0;
+    width: 68px;
+    left: 52px;
+    color: #e8f2ff;
+    font-size: 11px;
+    margin: 0;
+    padding: 0;
+}
+
+.fpgraph-port {
+    bottom: 0;
+    width: 63px;
+}
+
+.fpgraph-port-left {
+    left: 11px;
+}
+
+.fpgraph-port-right {
+    right: 11px;
+}
+
+.fpgraph-port-centre {
+    left: 55px;
+}
+
+.fpgraph-port-label {
+    -unity-text-align: middle-center;
+    font-size: 11px;
+    margin: 0;
+    padding: 0;
+}
+
+.battle-setup-editor {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.fpgraph-slot {
+    min-width: 129px;
+    margin: 5px 8px 5px 0;
+    align-self: center;
+}
+
+.range-command-controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0 5px 2px;
+}
+
+.range-command-controls .range-restart {
+    font-size: 12px;
+    padding: 3px 8px;
+    margin-left: 5px;
+}
+
+.range-doctrine-active:disabled {
+    color: #a4e7ff;
+    background-color: #24455f;
 }

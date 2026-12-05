@@ -36,7 +36,7 @@ namespace FleetProtocol.Range
             FleetWorkshop.ActionButton(tabs, "Карта", ShowMap);
             FleetWorkshop.ActionButton(tabs, "Флот", () => ShowWorkshop(false));
             FleetWorkshop.ActionButton(tabs, "Верфь", () => ShowWorkshop(true));
-            FleetWorkshop.ActionButton(tabs, "FPGraph", ShowDoctrine);
+            FleetWorkshop.ActionButton(tabs, "FPGraph", OpenDoctrine);
             fleetWorkshop = new FleetWorkshop(Save);
             doctrineWorkshop = new DoctrineWorkshop(Save);
             mapBody = new VisualElement();
@@ -101,7 +101,7 @@ namespace FleetProtocol.Range
             fleetWorkshop.Open(Data, yard);
         }
 
-        private void ShowDoctrine()
+        public void OpenDoctrine()
         {
             mapBody.style.display = DisplayStyle.None;
             fleetWorkshop.style.display = DisplayStyle.None;
