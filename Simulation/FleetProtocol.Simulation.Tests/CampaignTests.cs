@@ -49,6 +49,20 @@ namespace FleetProtocol.Simulation.Tests
             Assert.Null(campaign.Current);
             Assert.True(campaign.Controls("C1-01"));
             Assert.True(campaign.Controls("D2-01"));
+            Assert.Equal(
+                Enumerable.Range(0, Campaign.Operations.Count).Reverse(),
+                campaign.Archive.Select(record => record.operation)
+            );
+            var oldSave = campaign.Snapshot();
+            oldSave.archive = null;
+            var migrated = new Campaign(oldSave);
+            Assert.Equal(oldSave.lastReplay.operation, Assert.Single(migrated.Archive).operation);
+            var earliest = campaign.Archive.Last();
+            var earliestReplay = earliest.Open(refit);
+            for (int tick = 0; tick < earliest.ticks; tick++)
+                earliestReplay.Step();
+            Assert.True(earliestReplay.ObjectiveMet);
+            Assert.Equal("Задача выполнена", earliest.result);
             Assert.True(campaign.DeclareFaction("ФЗИ"));
             Assert.False(campaign.DeclareFaction("КЖ"));
             var loaded = new Campaign(campaign.Snapshot());

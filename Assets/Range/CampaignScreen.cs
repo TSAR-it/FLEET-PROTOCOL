@@ -10,7 +10,7 @@ namespace FleetProtocol.Range
     {
         private const string SaveKey = "fleet.campaign.v1";
         private readonly Action prepare;
-        private readonly Action replay;
+        private readonly Action<CampaignReplay> replay;
         private readonly GalaxyPlot map;
         private readonly VisualElement panel;
         private readonly Label summary;
@@ -18,10 +18,11 @@ namespace FleetProtocol.Range
         private readonly VisualElement mapBody;
         private readonly FleetWorkshop fleetWorkshop;
         private readonly DoctrineWorkshop doctrineWorkshop;
+        private readonly ScrollView archive;
         public FleetCatalog Catalog { get; }
         private string selectedId;
 
-        public CampaignScreen(Action prepare, Action replay)
+        public CampaignScreen(Action prepare, Action<CampaignReplay> replay)
         {
             this.prepare = prepare;
             this.replay = replay;
@@ -37,6 +38,7 @@ namespace FleetProtocol.Range
             FleetWorkshop.ActionButton(tabs, "Флот", () => ShowWorkshop(false));
             FleetWorkshop.ActionButton(tabs, "Верфь", () => ShowWorkshop(true));
             FleetWorkshop.ActionButton(tabs, "FPGraph", OpenDoctrine);
+            FleetWorkshop.ActionButton(tabs, "Архив", OpenArchive);
             fleetWorkshop = new FleetWorkshop(Save);
             doctrineWorkshop = new DoctrineWorkshop(Save);
             mapBody = new VisualElement();
@@ -44,6 +46,9 @@ namespace FleetProtocol.Range
             Add(mapBody);
             Add(fleetWorkshop);
             Add(doctrineWorkshop);
+            archive = new ScrollView();
+            archive.AddToClassList("fleet-workspace");
+            Add(archive);
             var body = mapBody;
 
             var mapPanel = new VisualElement();
@@ -87,26 +92,56 @@ namespace FleetProtocol.Range
 
         private void ShowMap()
         {
-            mapBody.style.display = DisplayStyle.Flex;
-            fleetWorkshop.style.display = DisplayStyle.None;
-            doctrineWorkshop.style.display = DisplayStyle.None;
+            ShowPage(mapBody);
             Refresh();
         }
 
         private void ShowWorkshop(bool yard)
         {
-            mapBody.style.display = DisplayStyle.None;
-            doctrineWorkshop.style.display = DisplayStyle.None;
-            fleetWorkshop.style.display = DisplayStyle.Flex;
+            ShowPage(fleetWorkshop);
             fleetWorkshop.Open(Data, yard);
         }
 
         public void OpenDoctrine()
         {
-            mapBody.style.display = DisplayStyle.None;
-            fleetWorkshop.style.display = DisplayStyle.None;
-            doctrineWorkshop.style.display = DisplayStyle.Flex;
+            ShowPage(doctrineWorkshop);
             doctrineWorkshop.Open(Data);
+        }
+
+        private void ShowPage(VisualElement page)
+        {
+            foreach (
+                var section in new VisualElement[]
+                {
+                    mapBody,
+                    fleetWorkshop,
+                    doctrineWorkshop,
+                    archive,
+                }
+            )
+                section.style.display = section == page ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private void OpenArchive()
+        {
+            ShowPage(archive);
+            archive.Clear();
+            LabelIn(archive, "Архив боёв", "range-section-title");
+            var records = Data.Archive;
+            if (records.Count == 0)
+                LabelIn(archive, "Здесь появятся повторы завершённых операций.", "campaign-copy");
+            foreach (var record in records)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("fleet-card");
+                archive.Add(row);
+                var operation = Campaign.Operations[record.operation];
+                LabelIn(row, operation.Name, "range-section-title");
+                double seconds = record.ticks / (double)BattleSimulation.TicksPerSecond;
+                string result = string.IsNullOrEmpty(record.result) ? "" : $" · {record.result}";
+                LabelIn(row, $"{operation.System} · {seconds:F1} с{result}", "campaign-copy");
+                FleetWorkshop.ActionButton(row, "Смотреть повтор", () => replay(record));
+            }
         }
 
         public void Save()
@@ -168,7 +203,7 @@ namespace FleetProtocol.Range
             if (Data.LastReport.Length > 0)
                 LabelIn(panel, Data.LastReport, "campaign-copy");
             if (Data.LastReplay.Available)
-                AddButton("Повтор последнего боя", replay);
+                AddButton("Повтор последнего боя", () => replay(Data.LastReplay));
 
             if (operation == null && Data.Faction.Length == 0)
             {

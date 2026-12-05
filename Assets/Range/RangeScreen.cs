@@ -38,6 +38,7 @@ namespace FleetProtocol.Range
         private string operationName;
         private bool replaying;
         private bool replayPaused;
+        private CampaignReplay openReplay;
         private int seekTick = -1;
         private VisualElement replayControls;
         private SliderInt timeline;
@@ -341,6 +342,7 @@ namespace FleetProtocol.Range
             onGalaxy = true;
             confirmExit = false;
             replaying = false;
+            openReplay = default;
             training = false;
             trainingControls.style.display = DisplayStyle.None;
             seekTick = -1;
@@ -359,13 +361,13 @@ namespace FleetProtocol.Range
             campaign.Open();
         }
 
-        private void ShowReplay()
+        private void ShowReplay(CampaignReplay replay)
         {
-            var replay = campaign.Data.LastReplay;
             var simulation = replay.Open(plot.Refit, campaign.Catalog);
             if (simulation == null)
                 return;
 
+            openReplay = replay;
             onGalaxy = false;
             preparing = false;
             campaignOperation = false;
@@ -400,7 +402,7 @@ namespace FleetProtocol.Range
             ResetPerspectiveHistory();
             if (tick >= Battle.Tick)
                 return;
-            skirmish = campaign.Data.LastReplay.Open(plot.Refit, campaign.Catalog);
+            skirmish = openReplay.Open(plot.Refit, campaign.Catalog);
             plot.Reset(Battle, combat ? skirmish.Roster : null);
         }
 

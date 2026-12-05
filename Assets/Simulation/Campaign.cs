@@ -52,6 +52,7 @@ namespace FleetProtocol.Simulation
         public string faction = "";
         public string report = "";
         public CampaignReplay lastReplay;
+        public CampaignReplay[] archive;
         public FleetShip[] fleet;
         public int fleetFlagship;
         public int nextShipId;
@@ -77,6 +78,7 @@ namespace FleetProtocol.Simulation
         public int fleetFlagship;
         public string[] reserveDoctrines;
         public DoctrineSwitch[] doctrineOrders;
+        public string result;
 
         public bool Available =>
             ticks > 0
@@ -147,6 +149,7 @@ namespace FleetProtocol.Simulation
 
     public sealed partial class Campaign
     {
+        private const int ArchiveCapacity = 24;
         public const int FlagshipCapacity = 118;
         public const int EscortCapacity = 100;
         public const int FlagshipReplacement = 95;
@@ -299,6 +302,9 @@ namespace FleetProtocol.Simulation
                     : new CampaignSave();
             if (catalog != null)
                 InitializeFleet(saved == null);
+            state.archive ??= state.lastReplay.Available
+                ? new[] { CopyReplay(state.lastReplay) }
+                : Array.Empty<CampaignReplay>();
         }
 
         public int OperationIndex => state.operation;
@@ -312,6 +318,7 @@ namespace FleetProtocol.Simulation
         public string Faction => state.faction;
         public string LastReport => state.report;
         public CampaignReplay LastReplay => CopyReplay(state.lastReplay);
+        public IReadOnlyList<CampaignReplay> Archive => state.archive.Select(CopyReplay).ToArray();
         public int Credits => state.credits;
         public int FlagshipHull => state.flagship;
         public int EscortHull => state.escort;
@@ -408,9 +415,14 @@ namespace FleetProtocol.Simulation
                 state.operation++;
             }
             activeReplay.ticks = battle.Battle.Tick;
+            activeReplay.result = victory ? "Задача выполнена" : "Операция сорвана";
             if (activeReplay.version == 3)
                 activeReplay.doctrineOrders = battle.DoctrineOrders.ToArray();
             state.lastReplay = activeReplay;
+            state.archive = new[] { activeReplay }
+                .Concat(state.archive)
+                .Take(ArchiveCapacity)
+                .ToArray();
             active = null;
             return true;
         }
@@ -441,6 +453,11 @@ namespace FleetProtocol.Simulation
                 faction = saved.faction,
                 report = saved.report ?? "",
                 lastReplay = CopyReplay(saved.lastReplay),
+                archive = saved
+                    .archive?.Where(replay => replay.Available)
+                    .Take(ArchiveCapacity)
+                    .Select(CopyReplay)
+                    .ToArray(),
                 fleet = saved.fleet?.Select(ship => ship.Copy()).ToArray(),
                 fleetFlagship = saved.fleetFlagship,
                 nextShipId = saved.nextShipId,
