@@ -244,18 +244,6 @@
     min-height: 40px;
 }
 
-.battle-graph-text {
-    flex-grow: 1;
-    min-height: 180px;
-    margin-top: 8px;
-}
-
-.battle-graph-text .unity-base-text-field__input {
-    background-color: #0a1626;
-    color: #e8f2ff;
-    -unity-text-align: upper-left;
-}
-
 .range-radar {
     color: #aca4ff;
     margin-left: 13px;

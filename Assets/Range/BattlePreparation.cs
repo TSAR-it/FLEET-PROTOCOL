@@ -9,7 +9,7 @@ namespace FleetProtocol.Range
     internal sealed class BattlePreparation : VisualElement
     {
         private readonly FlagshipRefit refit;
-        private readonly TextField graph;
+        private DoctrineProgram diagnosticDoctrine = DoctrineProgram.Assault;
         private readonly DropdownField equipment;
         private readonly Label feedback;
         private readonly VisualElement sandboxFit;
@@ -42,18 +42,22 @@ namespace FleetProtocol.Range
             var presets = new VisualElement();
             presets.AddToClassList("range-actions");
             sandboxGraph.Add(presets);
-            graph = new TextField { multiline = true, value = DoctrineProgram.AssaultText };
-            graph.AddToClassList("battle-graph-text");
-            presets.Add(ActionButton("Сближение", () => graph.value = DoctrineProgram.AssaultText));
+            var standoff = DoctrineProgram.Parse(DoctrineProgram.StandoffText);
+            var selected = Description("Выбрано «Сближение».");
             presets.Add(
-                ActionButton("Дальний бой", () => graph.value = DoctrineProgram.StandoffText)
+                ActionButton("Сближение", () => SelectPreset(DoctrineProgram.Assault, "Сближение"))
             );
-            sandboxGraph.Add(graph);
+            presets.Add(ActionButton("Дальний бой", () => SelectPreset(standoff, "Дальний бой")));
+            sandboxGraph.Add(selected);
             sandboxGraph.Add(
-                Description(
-                    "Узлы выполняются сверху по переходам от entry. Команда engage задаёт дистанцию. hold удерживает исходную позицию, withdraw ведёт к варп-зоне."
-                )
+                Description("Чтобы испытать свою блок-схему, откройте «Полигон» с карты.")
             );
+
+            void SelectPreset(DoctrineProgram program, string name)
+            {
+                diagnosticDoctrine = program;
+                selected.text = $"Выбрано «{name}».";
+            }
 
             var loadout = new VisualElement();
             loadout.AddToClassList("battle-setup-loadout");
@@ -96,7 +100,10 @@ namespace FleetProtocol.Range
 
                     try
                     {
-                        var doctrine = DoctrineProgram.Parse(campaign?.Doctrine ?? graph.value);
+                        var doctrine =
+                            campaign == null
+                                ? diagnosticDoctrine
+                                : DoctrineProgram.Parse(campaign.Doctrine);
                         feedback.text = "";
                         start(doctrine, fit);
                     }

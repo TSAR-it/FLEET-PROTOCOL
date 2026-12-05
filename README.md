@@ -102,8 +102,8 @@ has a gifted frigate in reserve.
 
 ## Operation preparation
 
-The sandbox **Бой P1** retains a text editor and a single flagship fitting
-for diagnosis. The campaign briefing uses the saved block diagram and the
+The diagnostic **Бой P1** offers two doctrine presets and a flagship fitting.
+The campaign briefing uses the saved block diagram and the
 equipped fleet. Select **Начать операцию** to deploy. The combat log records the selected graph node and order
 when a ship changes its decision. After the battle, **Подготовка** returns to
 the setup screen.
