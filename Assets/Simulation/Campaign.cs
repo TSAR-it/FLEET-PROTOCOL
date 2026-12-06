@@ -51,6 +51,7 @@ namespace FleetProtocol.Simulation
         public int version = 1;
         public int operation;
         public bool alternativeRescue;
+        public bool startedAtAwareness;
         public int credits = 160;
         public int flagship = 118;
         public int escort = 100;
@@ -67,6 +68,9 @@ namespace FleetProtocol.Simulation
         public DoctrinePosition[] graphPositions;
         public DoctrineProfile[] reserves;
         public string[] controlledSystems = Array.Empty<string>();
+        public int galaxyTurn;
+        public GalaxySortie galaxySortie;
+        public Territory[] territories = Array.Empty<Territory>();
     }
 
     [Serializable]
@@ -86,13 +90,18 @@ namespace FleetProtocol.Simulation
         public string result;
         public bool rescueRules;
         public bool alternativeRescue;
+        public GalaxySortie galaxySortie;
 
-        public CampaignOperation Details => Campaign.ResolveOperation(operation, alternativeRescue);
+        public CampaignOperation Details =>
+            galaxySortie?.ToOperation() ?? Campaign.ResolveOperation(operation, alternativeRescue);
 
         public bool Available =>
             ticks > 0
             && operation >= 0
-            && operation < Campaign.Operations.Count
+            && (
+                operation < Campaign.Operations.Count
+                || galaxySortie != null && operation == Campaign.Operations.Count
+            )
             && (
                 version == 3
                     ? HasFlagship(ships, fleetFlagship)
@@ -303,9 +312,14 @@ namespace FleetProtocol.Simulation
         private SkirmishScenario active;
         private CampaignReplay activeReplay;
 
-        public Campaign(CampaignSave saved = null, FleetCatalog catalog = null)
+        public Campaign(
+            CampaignSave saved = null,
+            FleetCatalog catalog = null,
+            GalaxyMap galaxy = null
+        )
         {
             this.catalog = catalog;
+            this.galaxy = galaxy;
             state =
                 saved != null
                 && saved.version == 1
@@ -325,14 +339,27 @@ namespace FleetProtocol.Simulation
                     : new CampaignSave();
             if (catalog != null)
                 InitializeFleet(saved == null);
+            if (InOfflineGalaxy && state.territories.Length == 0)
+                InheritStoryControl();
+            if (InOfflineGalaxy && state.galaxySortie != null)
+                preparedGalaxyOperation = state.galaxySortie.ToOperation();
             state.archive ??= state.lastReplay.Available
                 ? new[] { CopyReplay(state.lastReplay) }
                 : Array.Empty<CampaignReplay>();
         }
 
+        public static Campaign StartAtAwareness(FleetCatalog catalog, GalaxyMap galaxy = null)
+        {
+            var template = new Campaign(catalog: catalog).Snapshot();
+            template.operation = Operations.Count;
+            template.startedAtAwareness = true;
+            return new Campaign(template, catalog, galaxy);
+        }
+
+        public bool StartedAtAwareness => state.startedAtAwareness;
         public int OperationIndex => state.operation;
         public CampaignOperation Current =>
-            ResolveOperation(OperationIndex, state.alternativeRescue);
+            preparedGalaxyOperation ?? ResolveOperation(OperationIndex, state.alternativeRescue);
 
         internal static CampaignOperation ResolveOperation(int index, bool alternativeRescue) =>
             index < 0 || index >= Operations.Count ? null
@@ -364,7 +391,9 @@ namespace FleetProtocol.Simulation
                     && (!Current.RequiresLandingCarrier || EscortHull > 0);
 
         public bool Controls(string systemId) =>
-            Array.IndexOf(state.controlledSystems, systemId) >= 0;
+            InOfflineGalaxy
+                ? PersonallyControls(systemId)
+                : Array.IndexOf(state.controlledSystems, systemId) >= 0;
 
         public CampaignSave Snapshot() => Copy(state);
 
@@ -424,7 +453,11 @@ namespace FleetProtocol.Simulation
             }
             bool cruiserTransferred = battle.CruiserSecured;
             int payout =
-                (victory ? operation.Reward : 45) + (cruiserTransferred ? CruiserCompensation : 0);
+                (
+                    victory ? operation.Reward
+                    : InOfflineGalaxy ? 0
+                    : 45
+                ) + (cruiserTransferred ? CruiserCompensation : 0);
             state.credits = Math.Min(999999, state.credits + payout);
             int recovery = Math.Max(0, recoveryMinimum - state.credits);
             state.credits += recovery;
@@ -441,7 +474,9 @@ namespace FleetProtocol.Simulation
                 )
                 + (operation.BoardingRescue && !victory ? " · Открыта операция спасения" : "")
                 + (recovery > 0 ? $" · помощь верфи +{recovery} кр." : "");
-            if (victory)
+            if (InOfflineGalaxy && state.galaxySortie != null)
+                state.report += ConcludeGalaxySortie(victory);
+            else if (victory)
             {
                 if (operation.ControlTarget != null && !Controls(operation.ControlTarget))
                 {
@@ -474,6 +509,7 @@ namespace FleetProtocol.Simulation
             if (Current != null || state.faction.Length > 0 || !ContainsFaction(faction))
                 return false;
             state.faction = faction;
+            InheritStoryControl();
             return true;
         }
 
@@ -490,6 +526,11 @@ namespace FleetProtocol.Simulation
             {
                 operation = saved.operation,
                 alternativeRescue = saved.alternativeRescue,
+                startedAtAwareness = saved.startedAtAwareness,
+                galaxyTurn = Math.Max(0, saved.galaxyTurn),
+                galaxySortie = saved.galaxySortie?.Copy(),
+                territories = saved.territories?.Select(territory => territory.Copy()).ToArray()
+                    ?? Array.Empty<Territory>(),
                 credits = saved.credits,
                 flagship = saved.flagship,
                 escort = saved.escort,
@@ -521,6 +562,7 @@ namespace FleetProtocol.Simulation
 
         private static CampaignReplay CopyReplay(CampaignReplay replay)
         {
+            replay.galaxySortie = replay.galaxySortie?.Copy();
             replay.ships = replay.ships?.Select(ship => ship.Copy()).ToArray();
             replay.reserveDoctrines =
                 replay.reserveDoctrines == null ? null : (string[])replay.reserveDoctrines.Clone();

@@ -9,9 +9,12 @@ namespace FleetProtocol.Range
     internal sealed class CampaignScreen : VisualElement
     {
         private const string SaveKey = "fleet.campaign.v1";
+        private const string ActiveSlotKey = "fleet.campaign.active";
+        private const int SlotCount = 3;
         private readonly Action prepare;
         private readonly Action<CampaignReplay> replay;
         private readonly GalaxyPlot map;
+        private readonly GalaxyMap galaxy;
         private readonly VisualElement panel;
         private readonly Label summary;
         private readonly DropdownField destinations;
@@ -19,6 +22,8 @@ namespace FleetProtocol.Range
         private readonly FleetWorkshop fleetWorkshop;
         private readonly DoctrineWorkshop doctrineWorkshop;
         private readonly ScrollView archive;
+        private readonly ScrollView campaigns;
+        private int activeSlot;
         public FleetCatalog Catalog { get; }
         private string selectedId;
 
@@ -29,7 +34,11 @@ namespace FleetProtocol.Range
             Catalog = JsonUtility.FromJson<FleetCatalog>(
                 Resources.Load<TextAsset>("Campaign/fleet").text
             );
-            Data = new Campaign(LoadSave(), Catalog);
+            activeSlot = Mathf.Clamp(PlayerPrefs.GetInt(ActiveSlotKey, 0), 0, SlotCount - 1);
+            galaxy = JsonUtility.FromJson<GalaxyMap>(
+                Resources.Load<TextAsset>("Campaign/galaxy").text
+            );
+            Data = new Campaign(LoadSave(activeSlot), Catalog, galaxy);
             AddToClassList("campaign-root");
             var tabs = new VisualElement();
             tabs.AddToClassList("fleet-toolbar");
@@ -39,6 +48,7 @@ namespace FleetProtocol.Range
             FleetWorkshop.ActionButton(tabs, "Верфь", () => ShowWorkshop(true));
             FleetWorkshop.ActionButton(tabs, "FPGraph", OpenDoctrine);
             FleetWorkshop.ActionButton(tabs, "Архив", OpenArchive);
+            FleetWorkshop.ActionButton(tabs, "Кампании", OpenCampaigns);
             fleetWorkshop = new FleetWorkshop(Save);
             doctrineWorkshop = new DoctrineWorkshop(Save);
             mapBody = new VisualElement();
@@ -49,16 +59,16 @@ namespace FleetProtocol.Range
             archive = new ScrollView();
             archive.AddToClassList("fleet-workspace");
             Add(archive);
+            campaigns = new ScrollView();
+            campaigns.AddToClassList("fleet-workspace");
+            Add(campaigns);
             var body = mapBody;
 
             var mapPanel = new VisualElement();
             mapPanel.AddToClassList("campaign-map");
             body.Add(mapPanel);
             summary = LabelIn(mapPanel, "Пограничная дуга", "range-section-title");
-            var galaxy = JsonUtility.FromJson<Galaxy>(
-                Resources.Load<TextAsset>("Campaign/galaxy").text
-            );
-            map = new GalaxyPlot(galaxy, Select, id => Data.Controls(id));
+            map = new GalaxyPlot(galaxy, Select, id => Data.Controls(id), id => Data.Owner(id));
             mapPanel.Add(map);
             destinations = new DropdownField(
                 "Операция",
@@ -123,6 +133,7 @@ namespace FleetProtocol.Range
                     fleetWorkshop,
                     doctrineWorkshop,
                     archive,
+                    campaigns,
                 }
             )
                 section.style.display = section == page ? DisplayStyle.Flex : DisplayStyle.None;
@@ -152,7 +163,8 @@ namespace FleetProtocol.Range
 
         public void Save()
         {
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(Data.Snapshot()));
+            PlayerPrefs.SetString(Key(activeSlot), JsonUtility.ToJson(Data.Snapshot()));
+            PlayerPrefs.SetInt(ActiveSlotKey, activeSlot);
             PlayerPrefs.Save();
         }
 
@@ -168,12 +180,17 @@ namespace FleetProtocol.Range
             map.Active = Data.Current?.System;
             map.MarkDirtyRepaint();
             summary.text = $"Пограничная дуга   ·   {map.Count} систем";
+            destinations.style.display = Data.InOfflineGalaxy
+                ? DisplayStyle.None
+                : DisplayStyle.Flex;
             panel.Clear();
 
             LabelIn(panel, Data.Rank, "range-brand");
             LabelIn(
                 panel,
-                $"{Data.Credits} кр.  ·  Операции {Data.OperationIndex}/{Campaign.Operations.Count}",
+                Data.InOfflineGalaxy
+                    ? $"{Data.Credits} кр. · {Data.Faction} · Вылеты {Data.GalaxyTurn}"
+                    : $"{Data.Credits} кр. · Операции {Data.OperationIndex}/{Campaign.Operations.Count}",
                 "range-section-title"
             );
             var operation = Data.Current;
@@ -193,6 +210,47 @@ namespace FleetProtocol.Range
                 LabelIn(panel, $"{system.name} · {system.id}", "campaign-heading");
                 if (Data.Controls(system.id))
                     LabelIn(panel, "Под контролем флота", "range-status");
+                if (Data.InOfflineGalaxy)
+                {
+                    string owner = Data.Owner(system.id) switch
+                    {
+                        "П" => "Пираты",
+                        "К" => "КЖ",
+                        "Р" => "Повстанцы",
+                        "И" => "Местные власти",
+                        _ => "Необитаемая территория",
+                    };
+                    LabelIn(panel, $"Контроль · {owner}", "range-status");
+                    if (Data.RaidBlocked(system.id))
+                        LabelIn(panel, "Экономика восстанавливается после набега", "campaign-copy");
+                    var planned = Data.PlannedGalaxyOrder(system.id);
+                    foreach (GalaxyOperation order in Data.GalaxyOrders(system.id))
+                    {
+                        string title = order switch
+                        {
+                            GalaxyOperation.Raid => "Подготовить набег",
+                            GalaxyOperation.Liberate => "Запланировать освобождение",
+                            _ => "Запланировать захват",
+                        };
+                        AddButton(
+                            title,
+                            () =>
+                            {
+                                if (Data.PlanGalaxySortie(system.id, order))
+                                    Save();
+                                Refresh();
+                            },
+                            order != planned
+                        );
+                    }
+                    if (planned.HasValue)
+                        AddButton("Снять план вылета", () =>
+                        {
+                            if (Data.CancelGalaxySortie())
+                                Save();
+                            Refresh();
+                        });
+                }
                 LabelIn(
                     panel,
                     $"Сектор {system.sector_id} · Промышленность {system.industry_index} · Население {system.population_million} млн",
@@ -229,30 +287,68 @@ namespace FleetProtocol.Range
                     });
                 }
             }
-            else if (operation == null)
+            else if (operation == null && Data.InOfflineGalaxy)
+                LabelIn(panel, "Выберите систему и доступную операцию.", "campaign-copy");
+        }
+
+        private void OpenCampaigns()
+        {
+            ShowPage(campaigns);
+            campaigns.Clear();
+            LabelIn(campaigns, "Офлайн-кампании", "range-section-title");
+            for (int slot = 0; slot < SlotCount; slot++)
             {
-                LabelIn(panel, "Кампания завершена", "campaign-heading");
-                LabelIn(
-                    panel,
-                    $"Флот продолжит службу за сторону «{Data.Faction}». Итоги кампании сохранены.",
-                    "campaign-copy"
+                int selected = slot;
+                CampaignSave saved = slot == activeSlot ? Data.Snapshot() : LoadSave(slot);
+                var card = FleetWorkshop.Card(
+                    campaigns,
+                    slot == activeSlot ? $"Кампания {slot + 1} · открыта" : $"Кампания {slot + 1}"
                 );
-                AddButton("Новая кампания", ConfirmReset);
+                if (saved == null)
+                {
+                    AddStarts(card, selected);
+                    continue;
+                }
+
+                string start = saved.startedAtAwareness ? "Осознание" : "Начало";
+                string progress = !string.IsNullOrEmpty(saved.faction)
+                    ? saved.faction
+                    : $"Операции {saved.operation}/{Campaign.Operations.Count}";
+                LabelIn(card, $"{start} · {progress} · {saved.credits} кр.", "campaign-copy");
+                if (slot != activeSlot)
+                    FleetWorkshop.ActionButton(card, "Загрузить", () =>
+                        OpenSlot(selected, new Campaign(saved, Catalog, galaxy))
+                    );
+                FleetWorkshop.ActionButton(card, "Начать заново", () => ConfirmReset(selected));
             }
         }
 
-        private void ConfirmReset()
+        private void ConfirmReset(int slot)
         {
-            panel.Clear();
-            LabelIn(panel, "Начать кампанию заново?", "campaign-heading");
-            LabelIn(panel, "Прогресс кампании будет сброшен.", "campaign-copy");
-            AddButton("Продолжить текущую", Refresh);
-            AddButton("Начать заново", () =>
-            {
-                Data = new Campaign(catalog: Catalog);
-                Save();
-                Open();
-            });
+            campaigns.Clear();
+            var card = FleetWorkshop.Card(campaigns, $"Заменить кампанию {slot + 1}?");
+            LabelIn(card, "Новый старт заменит прогресс и архив в этом слоте.", "campaign-copy");
+            AddStarts(card, slot);
+            FleetWorkshop.ActionButton(card, "Отмена", OpenCampaigns);
+        }
+
+        private void AddStarts(VisualElement parent, int slot)
+        {
+            FleetWorkshop.ActionButton(parent, "Начало", () =>
+                OpenSlot(slot, new Campaign(catalog: Catalog, galaxy: galaxy))
+            );
+            FleetWorkshop.ActionButton(parent, "Осознание", () =>
+                OpenSlot(slot, Campaign.StartAtAwareness(Catalog, galaxy))
+            );
+        }
+
+        private void OpenSlot(int slot, Campaign campaign)
+        {
+            Save();
+            activeSlot = slot;
+            Data = campaign;
+            Save();
+            Open();
         }
 
         internal static Label LabelIn(VisualElement parent, string text, string className)
@@ -272,13 +368,16 @@ namespace FleetProtocol.Range
             panel.Add(button);
         }
 
-        private static CampaignSave LoadSave()
+        private static string Key(int slot) => slot == 0 ? SaveKey : $"{SaveKey}.{slot}";
+
+        private static CampaignSave LoadSave(int slot)
         {
-            if (!PlayerPrefs.HasKey(SaveKey))
+            string key = Key(slot);
+            if (!PlayerPrefs.HasKey(key))
                 return null;
             try
             {
-                return JsonUtility.FromJson<CampaignSave>(PlayerPrefs.GetString(SaveKey));
+                return JsonUtility.FromJson<CampaignSave>(PlayerPrefs.GetString(key));
             }
             catch (ArgumentException)
             {
@@ -286,46 +385,26 @@ namespace FleetProtocol.Range
             }
         }
 
-        [Serializable]
-        private sealed class Galaxy
-        {
-            public Star[] systems = Array.Empty<Star>();
-            public Route[] links = Array.Empty<Route>();
-        }
-
-        [Serializable]
-        private sealed class Star
-        {
-            public string id = "";
-            public string name = "";
-            public string sector_id = "";
-            public string owner = "";
-            public float x = 0;
-            public float y = 0;
-            public int population_million = 0;
-            public int industry_index = 0;
-        }
-
-        [Serializable]
-        private sealed class Route
-        {
-            public int a = 0;
-            public int b = 0;
-        }
-
         private sealed class GalaxyPlot : VisualElement
         {
-            private readonly Galaxy data;
+            private readonly GalaxyMap data;
+            private readonly Func<string, string> owner;
             private readonly Func<string, bool> controlled;
             private readonly Vector2 minimum;
             private readonly Vector2 extent;
             private static readonly Color RouteColor = new Color32(39, 67, 93, 255);
             private static readonly Color CurrentColor = new Color32(106, 223, 255, 255);
 
-            public GalaxyPlot(Galaxy data, Action<string> select, Func<string, bool> controlled)
+            public GalaxyPlot(
+                GalaxyMap data,
+                Action<string> select,
+                Func<string, bool> controlled,
+                Func<string, string> owner
+            )
             {
                 this.data = data;
                 this.controlled = controlled;
+                this.owner = owner;
                 minimum = new Vector2(
                     data.systems.Min(star => star.x),
                     data.systems.Min(star => star.y)
@@ -340,9 +419,9 @@ namespace FleetProtocol.Range
                     if (evt.button != 0)
                         return;
                     Vector2 point = evt.localPosition;
-                    Star nearest = null;
+                    GalaxySystem nearest = null;
                     float distance = 144;
-                    foreach (Star star in data.systems)
+                    foreach (GalaxySystem star in data.systems)
                     {
                         float candidate = (Project(star) - point).sqrMagnitude;
                         if (candidate < distance)
@@ -360,9 +439,9 @@ namespace FleetProtocol.Range
             public string Selected { get; set; }
             public string Active { get; set; }
 
-            public Star Find(string id) => Array.Find(data.systems, star => star.id == id);
+            public GalaxySystem Find(string id) => data.Find(id);
 
-            private Vector2 Project(Star star)
+            private Vector2 Project(GalaxySystem star)
             {
                 const float padding = 18f;
                 var area = contentRect.size - Vector2.one * (padding * 2);
@@ -380,13 +459,13 @@ namespace FleetProtocol.Range
                 painter.lineWidth = 0.65f;
                 painter.strokeColor = RouteColor;
                 painter.BeginPath();
-                foreach (Route route in data.links)
+                foreach (GalaxyRoute route in data.links)
                 {
                     painter.MoveTo(Project(data.systems[route.a]));
                     painter.LineTo(Project(data.systems[route.b]));
                 }
                 painter.Stroke();
-                foreach (Star star in data.systems)
+                foreach (GalaxySystem star in data.systems)
                 {
                     Vector2 point = Project(star);
                     bool active = star.id == Active;
@@ -394,10 +473,10 @@ namespace FleetProtocol.Range
                     painter.fillColor =
                         active ? CurrentColor
                         : captured ? new Color32(145, 218, 187, 255)
-                        : star.owner switch
+                        : owner(star.id) switch
                         {
                             "П" => new Color32(170, 114, 94, 255),
-                            "КЖ" => new Color32(115, 163, 199, 255),
+                            "К" => new Color32(115, 163, 199, 255),
                             _ => new Color32(132, 151, 155, 255),
                         };
                     painter.BeginPath();

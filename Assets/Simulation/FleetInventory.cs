@@ -136,7 +136,9 @@ namespace FleetProtocol.Simulation
             get
             {
                 if (Current == null)
-                    return "Сюжетные операции завершены.";
+                    return InOfflineGalaxy
+                        ? "Выберите операцию на карте."
+                        : "Сюжетные операции завершены.";
                 if (active != null)
                     return "Вылет уже начался.";
                 if (!state.fleet.Any(ship => ship.id == Flagship && ship.deployed))
@@ -387,6 +389,7 @@ namespace FleetProtocol.Simulation
                 operation = OperationIndex,
                 rescueRules = true,
                 alternativeRescue = state.alternativeRescue,
+                galaxySortie = state.galaxySortie?.Copy(),
                 doctrine = Doctrine,
                 ships = fleet,
                 fleetFlagship = Flagship,

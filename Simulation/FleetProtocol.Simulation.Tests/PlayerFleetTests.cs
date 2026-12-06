@@ -268,6 +268,100 @@ namespace FleetProtocol.Simulation.Tests
             Assert.Null(campaign.OpenTraining());
         }
 
+        [Fact]
+        public void AwarenessSupportsIndependentTerritorialOperationsAndReplays()
+        {
+            var catalog = LoadCatalog();
+            const string neutral = "N1";
+            const string disputed = "P1";
+            var galaxy = new GalaxyMap
+            {
+                systems = new[]
+                {
+                    new GalaxySystem
+                    {
+                        id = neutral,
+                        name = "Пустошь",
+                        owner = "Н",
+                    },
+                    new GalaxySystem
+                    {
+                        id = disputed,
+                        name = "Граница",
+                        owner = "П",
+                        industry_index = 12,
+                    },
+                    new GalaxySystem
+                    {
+                        id = "K1",
+                        name = "Богатая земля",
+                        owner = "К",
+                        industry_index = 14,
+                    },
+                },
+            };
+            var federation = Campaign.StartAtAwareness(catalog, galaxy);
+            var pirates = Campaign.StartAtAwareness(catalog, galaxy);
+            Assert.True(federation.StartedAtAwareness);
+            Assert.True(pirates.DeclareFaction("Пираты"));
+            Assert.True(federation.DeclareFaction("ФЗИ"));
+            Assert.False(federation.DeclareFaction("КЖ"));
+            Assert.False(federation.PlanGalaxySortie(neutral, GalaxyOperation.Capture));
+            Assert.True(federation.PlanGalaxySortie(disputed, GalaxyOperation.Liberate));
+
+            var restored = new Campaign(RoundTrip(federation.Snapshot()), catalog, galaxy);
+            Assert.Equal(disputed, restored.Current.System);
+            var liberation = FinishFleet(restored);
+            Assert.Equal("И", restored.Owner(disputed));
+            Assert.False(restored.PersonallyControls(disputed));
+            Assert.Equal("П", pirates.Owner(disputed));
+            Assert.Equal(0, pirates.GalaxyTurn);
+            Assert.Equal(1, restored.GalaxyTurn);
+
+            Assert.True(pirates.PlanGalaxySortie(neutral, GalaxyOperation.Capture));
+            FinishFleet(pirates);
+            Assert.Equal("П", pirates.Owner(neutral));
+            Assert.True(pirates.PersonallyControls(neutral));
+            Assert.Equal("Н", restored.Owner(neutral));
+
+            Assert.True(pirates.PlanGalaxySortie("K1", GalaxyOperation.Raid));
+            foreach (var ship in pirates.Fleet.Where(ship => ship.deployed))
+            {
+                if (ship.destroyedWeapon)
+                {
+                    var weapon = pirates
+                        .Model(ship.variant)
+                        .refit.modules.First(module => module.market);
+                    Assert.Empty(pirates.BuyModule(ship.id, weapon.id));
+                    Assert.Empty(pirates.EquipModule(ship.id, weapon.id));
+                }
+                Assert.Empty(pirates.RepairShip(ship.id));
+                Assert.Empty(pirates.Resupply(ship.id));
+            }
+            FinishFleet(pirates);
+            Assert.Equal("К", pirates.Owner("K1"));
+            Assert.True(pirates.RaidBlocked("K1"));
+            Assert.False(pirates.PlanGalaxySortie("K1", GalaxyOperation.Capture));
+            Assert.False(pirates.PlanGalaxySortie("K1", GalaxyOperation.Raid));
+
+            var archived = restored.Archive.Single();
+            var replay = archived.Open(null, catalog);
+            for (int tick = 0; tick < archived.ticks; tick++)
+                replay.Step();
+            Assert.Equal(liberation.Battle.Tick, replay.Battle.Tick);
+            Assert.Equal(liberation.ObjectiveMet, replay.ObjectiveMet);
+        }
+
+        private static SkirmishScenario FinishFleet(Campaign campaign)
+        {
+            var battle = campaign.LaunchFleet();
+            for (int step = 0; step < 3600 && !battle.IsComplete; step++)
+                battle.Step();
+            Assert.True(battle.IsComplete && battle.ObjectiveMet, campaign.Current.Name);
+            Assert.True(campaign.Settle(battle));
+            return battle;
+        }
+
         private static readonly JsonSerializerOptions Fields = new JsonSerializerOptions
         {
             IncludeFields = true,
