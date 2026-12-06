@@ -360,9 +360,7 @@ namespace FleetProtocol.Simulation.Tests
             Assert.Equal(
                 radio.SampledTick,
                 Assert
-                    .Single(
-                        battle.Observe(null).Radio.Where(sector => sector.ReceiverId == observer.Id)
-                    )
+                    .Single(battle.Observe(null).Radio, sector => sector.ReceiverId == observer.Id)
                     .SampledTick
             );
         }
