@@ -117,6 +117,7 @@ namespace FleetProtocol.Simulation
         public bool rescueRules;
         public bool expandedStory;
         public bool shieldRules;
+        public bool radioRules;
         public bool alternativeRescue;
         public GalaxySortie galaxySortie;
 
@@ -163,7 +164,8 @@ namespace FleetProtocol.Simulation
                         reserveDoctrines,
                         doctrineOrders,
                         rescueRules,
-                        shieldRules
+                        shieldRules,
+                        radioRules
                     );
                 }
                 catch (FormatException)

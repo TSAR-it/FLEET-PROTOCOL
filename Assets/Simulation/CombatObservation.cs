@@ -15,6 +15,7 @@ namespace FleetProtocol.Simulation
             VisibleShip[] enemies,
             VisibleProjectile[] visibleProjectiles,
             RadarContact[] radar,
+            RadioSector[] radio,
             ObservedWarp[] warp,
             ObservedDestruction[] destructions
         )
@@ -26,6 +27,7 @@ namespace FleetProtocol.Simulation
             Enemies = enemies;
             Projectiles = visibleProjectiles;
             Radar = radar;
+            Radio = radio;
             Warp = warp;
             Destructions = destructions;
         }
@@ -38,6 +40,7 @@ namespace FleetProtocol.Simulation
         public IReadOnlyList<VisibleShip> Enemies { get; }
         public IReadOnlyList<VisibleProjectile> Projectiles { get; }
         public IReadOnlyList<RadarContact> Radar { get; }
+        public IReadOnlyList<RadioSector> Radio { get; }
         public IReadOnlyList<ObservedWarp> Warp { get; }
         public IReadOnlyList<ObservedDestruction> Destructions { get; }
 
@@ -187,7 +190,7 @@ namespace FleetProtocol.Simulation
                 .ToArray();
             var radar =
                 observer != null && sensors != null
-                    ? sensors.Receive(own, identified)
+                    ? sensors.Receive(own, identified, observer, battle.Tick)
                     : Array.Empty<RadarContact>();
             return new CombatObservation(
                 observer,
@@ -197,6 +200,9 @@ namespace FleetProtocol.Simulation
                 visible.ToArray(),
                 shots,
                 radar,
+                observer != null && sensors != null
+                    ? sensors.Radio(observer, identified)
+                    : Array.Empty<RadioSector>(),
                 warp.ToArray(),
                 destructions.ToArray()
             );

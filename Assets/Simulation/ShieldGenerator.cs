@@ -112,8 +112,8 @@ namespace FleetProtocol.Simulation
                         && candidate.CommandFleet == first.CommandFleet
                         && candidate.Shield?.MergeAllowed == true
                         && candidate.Shield.Active(tick)
-                        && current.RadioRange > 0
-                        && candidate.RadioRange > 0
+                        && CombatSensors.CanTransmit(current, candidate, time)
+                        && CombatSensors.CanTransmit(candidate, current, time)
                         && !field.Contains(candidate)
                         && Touching(current, candidate, time)
                     )

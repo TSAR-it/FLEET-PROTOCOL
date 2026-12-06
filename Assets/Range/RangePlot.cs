@@ -129,6 +129,30 @@ namespace FleetProtocol.Range
                     else
                         Ring(painter, position, 4, Radar);
                 }
+                foreach (RadioSector sector in Observation.Radio)
+                {
+                    float age = (battle.Tick - sector.SampledTick) * BattleSimulation.StepSeconds;
+                    Color radioColor = new Color(
+                        0.65f,
+                        0.79f,
+                        0.92f,
+                        Mathf.Lerp(0.65f, 0.15f, age / 3)
+                    );
+                    painter.strokeColor = radioColor;
+                    painter.BeginPath();
+                    painter.MoveTo(Project(sector.Origin));
+                    for (int step = 0; step <= 12; step++)
+                    {
+                        float angle = Mathf.Lerp(sector.Left, sector.Right, step / 12f);
+                        var edge =
+                            sector.Origin
+                            + new SimulationVector(Mathf.Cos(angle), Mathf.Sin(angle))
+                                * sector.OuterRadius;
+                        painter.LineTo(Project(edge));
+                    }
+                    painter.ClosePath();
+                    painter.Stroke();
+                }
                 foreach (ObservedWarp warp in Observation.Warp)
                 {
                     if (!warp.Departed)

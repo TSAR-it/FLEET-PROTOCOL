@@ -431,6 +431,7 @@ namespace FleetProtocol.Simulation
                 rescueRules = true,
                 expandedStory = true,
                 shieldRules = true,
+                radioRules = true,
                 alternativeRescue = state.alternativeRescue,
                 galaxySortie = state.galaxySortie?.Copy(),
                 doctrine = Doctrine,
@@ -445,7 +446,8 @@ namespace FleetProtocol.Simulation
                 fleet,
                 Flagship,
                 reserves,
-                shieldRules: true
+                shieldRules: true,
+                radioRules: true
             );
             return active;
         }
@@ -464,7 +466,8 @@ namespace FleetProtocol.Simulation
                     DeploymentSnapshot(),
                     Flagship,
                     new[] { DoctrineAt(1), DoctrineAt(2) },
-                    shieldRules: true
+                    shieldRules: true,
+                    radioRules: true
                 )
                 : null;
 

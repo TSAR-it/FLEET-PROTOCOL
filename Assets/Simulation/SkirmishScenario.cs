@@ -41,7 +41,8 @@ namespace FleetProtocol.Simulation
         public const int FirstLandingCraftId = 100;
         public const int FirstFleetShipId = 1000;
 
-        private readonly CombatSensors sensors = new CombatSensors();
+        private readonly CombatSensors sensors;
+        private readonly bool radioRules;
         private readonly List<WarpSignal> warpSignals = new List<WarpSignal>();
         private readonly List<Combatant> crews = new List<Combatant>();
 
@@ -70,7 +71,8 @@ namespace FleetProtocol.Simulation
             string[] reserveDoctrines = null,
             DoctrineSwitch[] doctrineOrders = null,
             bool rescueRules = true,
-            bool shieldRules = false
+            bool shieldRules = false,
+            bool radioRules = false
         )
             : this(
                 doctrine,
@@ -85,7 +87,8 @@ namespace FleetProtocol.Simulation
                 reserveDoctrines,
                 doctrineOrders,
                 rescueRules,
-                shieldRules
+                shieldRules,
+                radioRules
             ) { }
 
         internal SkirmishScenario(
@@ -101,9 +104,12 @@ namespace FleetProtocol.Simulation
             string[] reserveDoctrines = null,
             DoctrineSwitch[] doctrineOrders = null,
             bool rescueRules = true,
-            bool shieldRules = false
+            bool shieldRules = false,
+            bool radioRules = false
         )
         {
+            this.radioRules = radioRules;
+            sensors = new CombatSensors(retainHistory: radioRules);
             commandProgram = doctrine ?? DoctrineProgram.Assault;
             if (reserveDoctrines != null)
                 command = new FleetDoctrineControl(
@@ -431,6 +437,8 @@ namespace FleetProtocol.Simulation
                 ship.CommandFleet = id;
             bool flagship = id == FlagshipId || id == 3;
             ship.RadioRange = flagship ? 38 : 24;
+            if (radioRules)
+                ship.PassiveRange = flagship ? 64 : 48;
             ship.RadarRange = flagship ? 96 : 72;
             crews.Add(
                 new Combatant(ship)

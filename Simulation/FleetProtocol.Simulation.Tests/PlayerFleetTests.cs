@@ -315,6 +315,59 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void AQuietReceiverRetainsRadarHistoryAndOnlyActiveEmittersGiveSectors()
+        {
+            var campaign = new Campaign(catalog: LoadCatalog());
+            Assert.Empty(campaign.SaveDoctrine("entry hold\nhold: hold"));
+            var battle = campaign.LaunchFleet();
+            var observer = battle.Battle.Ships.Single(ship => ship.Id == battle.FlagshipId);
+            observer.RadarRange = 160;
+            observer.PassiveRange = 160;
+            observer.RadioSilent = true;
+            var target = battle.Battle.Ships.Single(ship => ship.Id == 3);
+            target.RadioRange = 160;
+            target.RadarRange = 0;
+            var second = battle.Battle.Ships.Single(ship => ship.Id == 4);
+            second.RadioSilent = true;
+            second.RadarRange = 0;
+            foreach (
+                var friendly in battle.Battle.Ships.Where(ship =>
+                    ship.Fleet == SkirmishScenario.Blue && ship != observer
+                )
+            )
+                friendly.RadarRange = 0;
+
+            for (int tick = 0; tick < BattleSimulation.TicksPerSecond; tick++)
+                battle.Step();
+
+            var view = battle.Observe(null);
+            var radio = Assert.Single(view.Radio, sector => sector.ReceiverId == observer.Id);
+            var towards = target.Motion.Position - radio.Origin;
+            Assert.InRange(MathF.Atan2(towards.Y, towards.X), radio.Left, radio.Right);
+            Assert.True(radio.OuterRadius >= towards.Length());
+            Assert.Single(view.AvailableObservers);
+            var radar = view.Radar.First();
+            Assert.Equal(BattleSimulation.TicksPerSecond, radar.SampledTick);
+
+            observer.RadarRange = 0;
+            target.RadioSilent = true;
+            for (int tick = 0; tick < BattleSimulation.TicksPerSecond; tick++)
+                battle.Step();
+
+            var stale = battle.Observe(null).Radar.First();
+            Assert.Equal(radar.SampledTick, stale.SampledTick);
+            Assert.True(stale.Uncertainty > radar.Uncertainty);
+            Assert.Equal(
+                radio.SampledTick,
+                Assert
+                    .Single(
+                        battle.Observe(null).Radio.Where(sector => sector.ReceiverId == observer.Id)
+                    )
+                    .SampledTick
+            );
+        }
+
+        [Fact]
         public void EmptyDoctrineFieldsFromUnitySaveRestoreTheBuiltInGraphs()
         {
             var catalog = LoadCatalog();
