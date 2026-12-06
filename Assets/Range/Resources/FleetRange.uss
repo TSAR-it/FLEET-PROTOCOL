@@ -426,13 +426,18 @@
     flex-grow: 1;
     min-height: 85px;
     margin-bottom: 5px;
+    color: #14283e;
 }
 
-.fpgraph-source .unity-text-input {
+.fpgraph-source .unity-base-field__input {
     background-color: #eef3f8;
     color: #14283e;
     font-size: 15px;
     padding: 10px;
+}
+
+.fpgraph-source .unity-text-element {
+    color: #14283e;
 }
 
 .fpgraph-block {
