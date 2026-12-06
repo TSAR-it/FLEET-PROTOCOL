@@ -44,12 +44,19 @@ namespace FleetProtocol.Range
         private readonly GraphCanvas canvas;
         private readonly ScrollView edits;
         private readonly DropdownField palette;
+        private readonly VisualElement workspace;
+        private readonly TextField sourceEditor;
+        private readonly Button toggleEditor;
         private readonly Dictionary<string, Vector2> positions = new Dictionary<string, Vector2>();
         private Campaign campaign;
         private List<DoctrineNode> nodes = new List<DoctrineNode>();
         private string entry;
         private string selected = Start;
         private string savedSource;
+        private IReadOnlyList<DoctrinePosition> savedLayout = Array.Empty<DoctrinePosition>();
+        private bool sourceView;
+        private string sourceAtSwitch;
+        private string visualInSource;
         private int slot;
 
         public DoctrineWorkshop(Action save)
@@ -68,7 +75,8 @@ namespace FleetProtocol.Range
                     return;
                 slot = slots.index;
                 savedSource = campaign.DoctrineAt(slot);
-                Load(savedSource, campaign.PositionsAt(slot));
+                savedLayout = campaign.PositionsAt(slot);
+                Load(savedSource, savedLayout);
             });
             toolbar.Add(slots);
             FleetWorkshop.ActionButton(toolbar, "Сближение", () =>
@@ -91,9 +99,10 @@ namespace FleetProtocol.Range
                 palette.SetValueWithoutNotify(addBlock);
             });
             toolbar.Add(palette);
+            toggleEditor = FleetWorkshop.ActionButton(toolbar, "Текст", SwitchEditor);
             feedback = CampaignScreen.LabelIn(this, "", "fleet-feedback");
 
-            var workspace = new VisualElement();
+            workspace = new VisualElement();
             workspace.AddToClassList("fleet-columns");
             Add(workspace);
             var view = new ScrollView(ScrollViewMode.VerticalAndHorizontal);
@@ -106,22 +115,42 @@ namespace FleetProtocol.Range
             edits.AddToClassList("fleet-column");
             edits.AddToClassList("fpgraph-inspector");
             workspace.Add(edits);
+            sourceEditor = new TextField
+            {
+                multiline = true,
+                verticalScrollerVisibility = ScrollerVisibility.Auto,
+                selectAllOnFocus = false,
+            };
+            sourceEditor.AddToClassList("fpgraph-source");
+            sourceEditor.style.display = DisplayStyle.None;
+            Add(sourceEditor);
         }
 
         public void Open(Campaign data)
         {
-            if (campaign == data && savedSource == data.DoctrineAt(slot))
+            var layout = data.PositionsAt(slot);
+            if (
+                campaign == data
+                && savedSource == data.DoctrineAt(slot)
+                && savedLayout
+                    .Select(position => (position.id, position.x, position.y))
+                    .SequenceEqual(layout.Select(position => (position.id, position.x, position.y)))
+            )
                 return;
             campaign = data;
             savedSource = data.DoctrineAt(slot);
-            Load(savedSource, data.PositionsAt(slot));
+            savedLayout = layout;
+            Load(savedSource, savedLayout);
         }
 
         private void Load(string text, IReadOnlyList<DoctrinePosition> layout = null)
         {
             var program = DoctrineProgram.Parse(text);
+            sourceEditor.SetValueWithoutNotify(text);
             nodes = program.Describe().ToList();
             entry = program.Entry;
+            visualInSource = DoctrineProgram.WriteDraft(entry, nodes);
+            sourceAtSwitch = text;
             selected = Start;
             positions.Clear();
             if (layout != null)
@@ -178,9 +207,8 @@ namespace FleetProtocol.Range
             canvas.MoveBlock(id, positions[id]);
         }
 
-        private void Save()
-        {
-            var layout = positions
+        private DoctrinePosition[] CurrentLayout() =>
+            positions
                 .Select(pair => new DoctrinePosition
                 {
                     id = pair.Key,
@@ -188,10 +216,56 @@ namespace FleetProtocol.Range
                     y = pair.Value.y,
                 })
                 .ToArray();
-            string error = campaign.SaveGraph(slot, entry, nodes, layout);
+
+        private void SwitchEditor()
+        {
+            if (sourceView && sourceEditor.value != sourceAtSwitch && !ReadSource())
+                return;
+            if (!sourceView)
+            {
+                string draft = DoctrineProgram.WriteDraft(entry, nodes);
+                if (draft != visualInSource)
+                {
+                    sourceEditor.SetValueWithoutNotify(draft);
+                    visualInSource = draft;
+                }
+                sourceAtSwitch = sourceEditor.value;
+            }
+            sourceView = !sourceView;
+            toggleEditor.text = sourceView ? "Схема" : "Текст";
+            workspace.style.display = sourceView ? DisplayStyle.None : DisplayStyle.Flex;
+            sourceEditor.style.display = sourceView ? DisplayStyle.Flex : DisplayStyle.None;
+            palette.SetEnabled(!sourceView);
+            if (sourceView)
+                feedback.text = "";
+        }
+
+        private bool ReadSource()
+        {
+            try
+            {
+                Load(sourceEditor.value, CurrentLayout());
+                return true;
+            }
+            catch (FormatException error)
+            {
+                feedback.text = error.Message;
+                return false;
+            }
+        }
+
+        private void Save()
+        {
+            if (sourceView && !ReadSource())
+                return;
+            var layout = CurrentLayout();
+            string error = sourceView
+                ? campaign.SaveGraphSource(slot, sourceEditor.value, layout)
+                : campaign.SaveGraph(slot, entry, nodes, layout);
             if (error.Length == 0)
             {
                 savedSource = campaign.DoctrineAt(slot);
+                savedLayout = campaign.PositionsAt(slot);
                 save();
             }
             feedback.text =

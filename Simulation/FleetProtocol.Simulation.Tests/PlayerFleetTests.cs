@@ -467,6 +467,54 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void TextDoctrineSurvivesVisualEditingAndCommandsTheSavedReserveSlot()
+        {
+            var catalog = LoadCatalog();
+            var campaign = new Campaign(catalog: catalog);
+            const string text =
+                "# Keep the assigned position until visual contact\n"
+                + "entry watch\n"
+                + "watch: if contact then fire else wait\n"
+                + "fire: engage 25\n"
+                + "wait: hold";
+            var positions = new[]
+            {
+                new DoctrinePosition
+                {
+                    id = "watch",
+                    x = 340,
+                    y = 174,
+                },
+            };
+            const int slot = 2;
+            Assert.Empty(campaign.SaveGraphSource(slot, text, positions));
+            Assert.NotEmpty(campaign.SaveGraphSource(slot, "entry missing", positions));
+            Assert.Equal(text, campaign.DoctrineAt(slot));
+
+            var restored = new Campaign(RoundTrip(campaign.Snapshot()), catalog);
+            var graph = DoctrineProgram.Parse(restored.DoctrineAt(slot));
+            var branches = graph.Describe();
+            Assert.Equal("wait", branches.Single(node => node.Id == "watch").No);
+            Assert.Equal(340, Assert.Single(restored.PositionsAt(slot)).x);
+            branches.Single(node => node.Id == "fire").Value = "27";
+            Assert.Empty(
+                restored.SaveGraph(slot, graph.Entry, branches, restored.PositionsAt(slot))
+            );
+            Assert.Equal(
+                27,
+                DoctrineProgram.Parse(restored.DoctrineAt(slot)).Evaluate(true, 100, 8).Distance
+            );
+
+            var battle = restored.LaunchFleet();
+            Assert.True(battle.SwitchDoctrine(slot));
+            battle.Step();
+            var command = Assert.Single(battle.Decisions, trace =>
+                trace.ShipId == restored.Flagship
+            );
+            Assert.Equal(DoctrineOrder.Hold, command.Decision.Order);
+        }
+
+        [Fact]
         public void FleetTemplateQuotesOwnedAndMissingEquipmentBeforeApplyingItAcrossCampaigns()
         {
             var catalog = LoadCatalog();

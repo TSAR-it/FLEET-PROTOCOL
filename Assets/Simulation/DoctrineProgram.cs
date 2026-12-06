@@ -89,6 +89,9 @@ namespace FleetProtocol.Simulation
 
         public string Entry => entry;
 
+        public static string WriteDraft(string entry, IEnumerable<DoctrineNode> nodes) =>
+            $"entry {entry}\n" + string.Join("\n", nodes.Select(node => node.ToSource()));
+
         public DoctrineNode[] Describe() =>
             nodes
                 .Select(pair => new DoctrineNode

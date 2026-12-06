@@ -420,8 +420,17 @@ namespace FleetProtocol.Simulation
                 )
             )
                 return "Соедините оба выхода каждого условия.";
-            string source =
-                $"entry {entry}\n" + string.Join("\n", nodes.Select(node => node.ToSource()));
+            return SaveGraphSource(slot, DoctrineProgram.WriteDraft(entry, nodes), positions);
+        }
+
+        public string SaveGraphSource(
+            int slot,
+            string source,
+            IReadOnlyList<DoctrinePosition> positions
+        )
+        {
+            if (active != null || slot < 0 || slot >= DoctrineSlots)
+                return "Схема недоступна для редактирования.";
             try
             {
                 DoctrineProgram.Parse(source);

@@ -422,6 +422,19 @@
     min-width: 220px;
 }
 
+.fpgraph-source {
+    flex-grow: 1;
+    min-height: 85px;
+    margin-bottom: 5px;
+}
+
+.fpgraph-source .unity-text-input {
+    background-color: #132337;
+    color: #edf5ff;
+    font-size: 15px;
+    padding: 10px;
+}
+
 .fpgraph-block {
     position: absolute;
     width: 174px;
