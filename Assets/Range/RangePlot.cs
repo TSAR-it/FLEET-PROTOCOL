@@ -21,6 +21,12 @@ namespace FleetProtocol.Range
             new List<(BattleContact, float)>();
         private BattleSimulation battle;
         private readonly TacticalArt art = new TacticalArt();
+        private Vector2 cameraOffset;
+        private float zoom = 1;
+        private int cameraPointer = -1;
+        private Vector2 previousPointer;
+
+        private float BaseScale => Mathf.Min(contentRect.width / 112f, contentRect.height / 66f);
 
         public FlagshipRefit Refit => art.Refit;
 
@@ -38,16 +44,76 @@ namespace FleetProtocol.Range
 
         public RangePlot()
         {
-            pickingMode = PickingMode.Ignore;
             generateVisualContent += Draw;
+            RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (Observation == null || cameraPointer >= 0 || evt.button != 0)
+                    return;
+                cameraPointer = evt.pointerId;
+                previousPointer = evt.localPosition;
+                this.CapturePointer(cameraPointer);
+                evt.StopPropagation();
+            });
+            RegisterCallback<PointerMoveEvent>(evt =>
+            {
+                if (evt.pointerId != cameraPointer)
+                    return;
+                Vector2 position = evt.localPosition;
+                cameraOffset += position - previousPointer;
+                previousPointer = position;
+                MarkDirtyRepaint();
+                evt.StopPropagation();
+            });
+            RegisterCallback<PointerUpEvent>(evt =>
+            {
+                if (evt.pointerId == cameraPointer)
+                    this.ReleasePointer(cameraPointer);
+            });
+            RegisterCallback<PointerCancelEvent>(evt =>
+            {
+                if (evt.pointerId == cameraPointer)
+                    this.ReleasePointer(cameraPointer);
+            });
+            RegisterCallback<PointerCaptureOutEvent>(evt =>
+            {
+                if (evt.pointerId == cameraPointer)
+                    cameraPointer = -1;
+            });
+            RegisterCallback<WheelEvent>(evt =>
+            {
+                if (Observation == null)
+                    return;
+                float nextZoom = Mathf.Clamp(zoom * Mathf.Exp(-evt.delta.y * 0.045f), 0.45f, 4);
+                Vector2 anchor = (Vector2)evt.localMousePosition - contentRect.center;
+                cameraOffset = anchor - (anchor - cameraOffset) * (nextZoom / zoom);
+                zoom = nextZoom;
+                MarkDirtyRepaint();
+                evt.StopPropagation();
+            });
         }
 
-        public void Reset(BattleSimulation simulation, IReadOnlyDictionary<int, FleetHull> roster)
+        public void Reset(
+            BattleSimulation simulation,
+            IReadOnlyDictionary<int, FleetHull> roster,
+            bool resetCamera = true
+        )
         {
             battle = simulation;
             art.SetFleet(roster);
             ClearEffects();
             Observation = null;
+            if (resetCamera)
+                CentreCamera();
+        }
+
+        public void CentreCamera(SimulationVector position = default)
+        {
+            zoom = 1;
+            float scale = BaseScale;
+            cameraOffset = float.IsFinite(scale)
+                ? -new Vector2(position.X, -position.Y) * scale
+                : Vector2.zero;
+            MarkDirtyRepaint();
         }
 
         public void ClearEffects()
@@ -75,8 +141,8 @@ namespace FleetProtocol.Range
 
             bool combatEffects = Observation != null;
             Painter2D painter = context.painter2D;
-            Vector2 center = contentRect.center;
-            float scale = Mathf.Min(contentRect.width / 112f, contentRect.height / 66f);
+            Vector2 center = contentRect.center + cameraOffset;
+            float scale = BaseScale * zoom;
             Vector2 Project(SimulationVector point) =>
                 center + new Vector2(point.X, -point.Y) * scale;
 

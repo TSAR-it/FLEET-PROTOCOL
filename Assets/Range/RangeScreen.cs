@@ -19,6 +19,7 @@ namespace FleetProtocol.Range
         private Label title;
         private Label ownStatus;
         private Label sensorStatus;
+        private Button resetCamera;
         private Label shieldStatus;
         private DropdownField observerPicker;
         private int? requestedObserverId;
@@ -254,6 +255,9 @@ namespace FleetProtocol.Range
             field.Add(plot);
             var footer = AddElement(field, "range-field-footer");
             status = AddLabel(footer, "range-status", "");
+            resetCamera = FleetWorkshop.ActionButton(footer, "Сброс камеры", () =>
+                plot.CentreCamera()
+            );
             AddLabel(footer, "range-muted", "30 тиков/с");
 
             var report = AddElement(content, "range-report");
@@ -423,7 +427,7 @@ namespace FleetProtocol.Range
             if (tick >= Battle.Tick)
                 return;
             skirmish = openReplay.Open(plot.Refit, campaign.Catalog);
-            plot.Reset(Battle, combat ? skirmish.Roster : null);
+            plot.Reset(Battle, combat ? skirmish.Roster : null, resetCamera: false);
         }
 
         private void AdvanceReplaySeek()
@@ -589,6 +593,7 @@ namespace FleetProtocol.Range
                 combat && !observation.IsGlobal ? DisplayStyle.Flex : DisplayStyle.None;
             observerPicker.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             sensorStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
+            resetCamera.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             var shield = combat ? observation.Observer?.Shield : null;
             shieldStatus.style.display = shield == null ? DisplayStyle.None : DisplayStyle.Flex;
             if (shield != null)
@@ -707,6 +712,16 @@ namespace FleetProtocol.Range
                 : combat ? skirmish.Observe(requestedObserverId)
                 : null;
             requestedObserverId = observation?.Observer?.Id;
+            var previousView = plot.Observation;
+            if (
+                previousView != null
+                && observation != null
+                && (
+                    previousView.IsGlobal != observation.IsGlobal
+                    || previousView.Observer?.Id != observation.Observer?.Id
+                )
+            )
+                plot.CentreCamera(observation.Observer?.Motion.Position ?? default);
             plot.Observation = observation;
             plot.LandingSites = combat ? skirmish.LandingSites : System.Array.Empty<LandingSite>();
             plot.DefendingSites = combat && skirmish.IsDefendingLanding;
