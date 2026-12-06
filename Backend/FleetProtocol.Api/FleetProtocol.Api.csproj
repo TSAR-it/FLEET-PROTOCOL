@@ -9,5 +9,17 @@
     <ProjectReference Include="../../Simulation/FleetProtocol.Simulation/FleetProtocol.Simulation.csproj" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
     <EmbeddedResource Include="001-runs.sql" LogicalName="FleetProtocol.Api.001-runs.sql" />
+    <EmbeddedResource
+      Include="002-campaigns.sql"
+      LogicalName="FleetProtocol.Api.002-campaigns.sql"
+    />
+    <EmbeddedResource
+      Include="../../Assets/Range/Resources/Campaign/fleet.json"
+      LogicalName="FleetProtocol.Api.fleet.json"
+    />
+    <EmbeddedResource
+      Include="../../Assets/Range/Resources/Campaign/galaxy.json"
+      LogicalName="FleetProtocol.Api.galaxy.json"
+    />
   </ItemGroup>
 </Project>

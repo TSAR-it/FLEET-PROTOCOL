@@ -5,6 +5,9 @@ The operator API records the fixed 240-tick `range-p0` scenario and runs
 build can still run entirely offline. Completed diagnostics store every frame
 and contact, independently of future simulation releases.
 
+The trusted campaign API starts from the game's catalog and persists the
+server-computed fleet, credits, mission progress and battle result.
+
 ## Run locally
 
 Copy the root `.env.example` to `.env`, set a random API token and database
@@ -37,6 +40,20 @@ health endpoints provide only status codes and need no token.
 - `GET /api/v1/runs/{id}/replay` returns the stored timeline or 404. Position
   and velocity are two-dimensional, headings use radians, and contact time
   is measured in seconds from the start of the indicated tick.
+
+### Campaigns
+
+- `PUT /api/v1/campaigns/{id}` creates a story campaign using the supplied UUID
+  or returns the current state of the existing campaign.
+- `GET /api/v1/campaigns/{id}` returns the current revision, fleet, credits
+  and operation summary.
+- `POST /api/v1/campaigns/{id}/orders` accepts a `requestId`,
+  `expectedRevision` and `action`. Purchase uses `model`, deployment uses
+  `shipId` and `deployed`, and doctrine updates use `slot` and `source`.
+  The `sortie` action simulates and settles the current operation on the
+  server. Galactic orders `capture`, `raid` and `liberate` use `systemId`.
+  Each accepted request advances the revision once. Conflicting revisions
+  return 409, and an exact retry returns the original order result.
 
 The replay format is for the completed diagnostic scenario. A future live
 battle API needs per-observer projections and access control before serving

@@ -7,7 +7,7 @@ namespace FleetProtocol.Api;
 internal sealed class RunStore(NpgsqlDataSource dataSource)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private const int SchemaVersion = 1;
+    private static readonly string[] Migrations = ["001-runs.sql", "002-campaigns.sql"];
 
     internal async Task MigrateAsync(CancellationToken cancellationToken)
     {
@@ -25,18 +25,20 @@ internal sealed class RunStore(NpgsqlDataSource dataSource)
 
         command.CommandText = "SELECT coalesce(max(version), 0) FROM fleet_schema_migrations";
         int version = (int)(await command.ExecuteScalarAsync(cancellationToken))!;
-        if (version > SchemaVersion)
+        if (version > Migrations.Length)
             throw new InvalidOperationException("The database schema is newer than this server.");
 
-        if (version < 1)
+        for (int i = version; i < Migrations.Length; i++)
         {
             using var stream = typeof(RunStore).Assembly.GetManifestResourceStream(
-                "FleetProtocol.Api.001-runs.sql"
-            ) ?? throw new InvalidOperationException("Missing the initial database migration.");
+                "FleetProtocol.Api." + Migrations[i]
+            ) ?? throw new InvalidOperationException("Missing database migration " + Migrations[i]);
             using var reader = new StreamReader(stream);
             command.CommandText = await reader.ReadToEndAsync(cancellationToken);
             await command.ExecuteNonQueryAsync(cancellationToken);
-            command.CommandText = "INSERT INTO fleet_schema_migrations (version) VALUES (1)";
+            command.CommandText = "INSERT INTO fleet_schema_migrations (version) VALUES (@version)";
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("version", i + 1);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -47,11 +49,14 @@ internal sealed class RunStore(NpgsqlDataSource dataSource)
     {
         await using var command = dataSource.CreateCommand(
             """
-            SELECT coalesce(max(version), 0) = @version AND to_regclass('fleet_runs') IS NOT NULL
+            SELECT coalesce(max(version), 0) = @version
+                AND to_regclass('fleet_runs') IS NOT NULL
+                AND to_regclass('fleet_campaigns') IS NOT NULL
+                AND to_regclass('fleet_campaign_orders') IS NOT NULL
             FROM fleet_schema_migrations
             """
         );
-        command.Parameters.AddWithValue("version", SchemaVersion);
+        command.Parameters.AddWithValue("version", Migrations.Length);
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 

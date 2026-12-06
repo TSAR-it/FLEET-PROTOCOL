@@ -28,6 +28,7 @@ var database = new NpgsqlConnectionStringBuilder
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 8192);
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(database.ConnectionString));
 builder.Services.AddSingleton<RunStore>();
+builder.Services.AddSingleton<CampaignStore>();
 builder.Services.AddProblemDetails();
 builder.Services.AddRateLimiter(options =>
 {
@@ -112,6 +113,36 @@ runs.MapGet("/{id:guid}/replay", async (Guid id, CancellationToken cancellationT
         ? Results.Text(replay, "application/json")
         : Results.NotFound()
 );
+
+var campaigns = app.MapGroup("/api/v1/campaigns");
+campaigns.MapPut(
+    "/{id:guid}",
+    async (Guid id, CampaignStore campaignStore, CancellationToken cancellationToken) =>
+        id == Guid.Empty
+            ? Results.BadRequest()
+            : Results.Ok(await campaignStore.CreateAsync(id, cancellationToken))
+);
+campaigns.MapGet(
+    "/{id:guid}",
+    async (Guid id, CampaignStore campaignStore, CancellationToken cancellationToken) =>
+        await campaignStore.FindAsync(id, cancellationToken) is { } campaign
+            ? Results.Ok(campaign)
+            : Results.NotFound()
+);
+campaigns
+    .MapPost(
+        "/{id:guid}/orders",
+        async (
+            Guid id,
+            CampaignOrder order,
+            CampaignStore campaignStore,
+            CancellationToken cancellationToken
+        ) =>
+            order.RequestId == Guid.Empty || order.ExpectedRevision < 0
+                ? Results.BadRequest()
+                : await campaignStore.ApplyAsync(id, order, cancellationToken)
+    )
+    .RequireRateLimiting("run");
 
 await app.RunAsync();
 

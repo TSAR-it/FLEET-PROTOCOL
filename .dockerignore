@@ -1,6 +1,11 @@
 **
 !Assets/
 !Assets/Default.ruleset
+!Assets/Range/
+!Assets/Range/Resources/
+!Assets/Range/Resources/Campaign/
+!Assets/Range/Resources/Campaign/fleet.json
+!Assets/Range/Resources/Campaign/galaxy.json
 !Assets/Simulation/
 !Assets/Simulation/**/*.cs
 !Simulation/
