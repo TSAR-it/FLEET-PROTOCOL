@@ -428,6 +428,38 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void AntennaLossIsolatesTheFlagshipButKeepsItsOwnPerspective()
+        {
+            var catalog = LoadCatalog();
+            var campaign = new Campaign(catalog: catalog);
+            var battle = campaign.LaunchFleet();
+            int id = battle.FlagshipId;
+            var observer = battle.Battle.Ships.Single(ship => ship.Id == id);
+            var model = catalog.Find(campaign.Fleet.Single(ship => ship.id == id).variant);
+            Assert.Equal(2, battle.Observe(null).AvailableObservers.Count);
+            var mount = (ArmorZone)model.antenna.zone;
+            observer.Systems.Damage(mount, observer.Systems.Armor(mount));
+            battle.Step();
+
+            Assert.True(observer.AntennaDestroyed);
+            Assert.False(observer.RadioReceiverEnabled);
+            var isolated = battle.Observe(2);
+            Assert.False(isolated.IsGlobal);
+            Assert.Equal(id, isolated.Observer.Id);
+            Assert.Single(isolated.AvailableObservers);
+            observer.Systems.RepairArmor(mount, observer.Systems.ArmorCapacity);
+            Assert.True(observer.AntennaDestroyed);
+
+            Finish(battle);
+            Assert.True(campaign.Settle(battle));
+            var survivor = campaign.Fleet.Single(ship => ship.id == id);
+            Assert.True(survivor.destroyedAntenna);
+            var restored = new Campaign(RoundTrip(campaign.Snapshot()), catalog);
+            Assert.Empty(restored.ReplaceSensor(id, antenna: true));
+            Assert.False(restored.Fleet.Single(ship => ship.id == id).destroyedAntenna);
+        }
+
+        [Fact]
         public void ShipyardStockAndPricesFollowSavedProductionCycles()
         {
             var catalog = LoadCatalog();

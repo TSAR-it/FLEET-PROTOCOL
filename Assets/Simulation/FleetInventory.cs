@@ -35,6 +35,8 @@ namespace FleetProtocol.Simulation
         public int armorZone;
         public int supplyPrice;
         public FleetShield shield;
+        public FleetSensor antenna;
+        public FleetSensor radar;
         public FlagshipRefit refit;
     }
 
@@ -50,6 +52,15 @@ namespace FleetProtocol.Simulation
         public int price;
 
         public bool Available => radius > 1 && capacity > 0;
+    }
+
+    [Serializable]
+    public sealed class FleetSensor
+    {
+        public string id;
+        public int zone;
+        public int price;
+        public bool Available => !string.IsNullOrEmpty(id);
     }
 
     public enum DeploymentLane
@@ -71,6 +82,8 @@ namespace FleetProtocol.Simulation
         public string weapon;
         public bool destroyedWeapon;
         public bool destroyedShield;
+        public bool destroyedAntenna;
+        public bool destroyedRadar;
         public bool deployed;
         public bool legacyLanding;
         public DeploymentLane lane;
@@ -86,6 +99,8 @@ namespace FleetProtocol.Simulation
                 weapon = weapon,
                 destroyedWeapon = destroyedWeapon,
                 destroyedShield = destroyedShield,
+                destroyedAntenna = destroyedAntenna,
+                destroyedRadar = destroyedRadar,
                 deployed = deployed,
                 lane = lane,
                 legacyLanding = legacyLanding,
@@ -283,6 +298,23 @@ namespace FleetProtocol.Simulation
             return "";
         }
 
+        public string ReplaceSensor(int id, bool antenna)
+        {
+            var ship = Owned(id);
+            if (ship == null || !(antenna ? ship.destroyedAntenna : ship.destroyedRadar))
+                return "Модуль не требует замены.";
+            var hull = Model(ship.variant);
+            var part = antenna ? hull.antenna : hull.radar;
+            if (part?.Available != true || Credits < part.price)
+                return "Замена недоступна на верфи.";
+            state.credits -= part.price;
+            if (antenna)
+                ship.destroyedAntenna = false;
+            else
+                ship.destroyedRadar = false;
+            return "";
+        }
+
         public string ReplaceShield(int id)
         {
             var ship = Owned(id);
@@ -449,6 +481,7 @@ namespace FleetProtocol.Simulation
                 shieldRules = true,
                 radioRules = true,
                 commandEconomy = true,
+                sensorDamageRules = true,
                 reinforcementLimit = CommandLimit,
                 reserves = reserveShips,
                 alternativeRescue = state.alternativeRescue,
@@ -467,14 +500,16 @@ namespace FleetProtocol.Simulation
                 reserves,
                 shieldRules: true,
                 radioRules: true,
-                commandEconomy: true
+                commandEconomy: true,
+                sensorDamageRules: true
             );
             active.ConfigureReinforcements(
                 catalog,
                 CommandLimit,
                 fleet,
                 reserveShips,
-                shieldRules: true
+                shieldRules: true,
+                sensorDamageRules: true
             );
             return active;
         }
@@ -495,7 +530,8 @@ namespace FleetProtocol.Simulation
                     new[] { DoctrineAt(1), DoctrineAt(2) },
                     shieldRules: true,
                     radioRules: true,
-                    commandEconomy: true
+                    commandEconomy: true,
+                    sensorDamageRules: true
                 )
                 : null;
 

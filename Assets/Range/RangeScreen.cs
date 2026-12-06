@@ -614,6 +614,9 @@ namespace FleetProtocol.Range
                 sensorStatus.text =
                     observation.IsGlobal ? "Наблюдатель · всё поле боя"
                     : observer == null ? "Флагман покинул бой. Телеметрия прервана."
+                    : observer.AntennaDestroyed ? "Антенна уничтожена · обзор с борта"
+                    : observer.RadarDestroyed
+                        ? $"Радар уничтожен · Радиосекторы · {observation.Radio.Count}"
                     : $"Радар · {observation.Radar.Count} · Радиосекторы · {observation.Radio.Count}";
                 ownStatus.text = observation.IsGlobal
                     ? ""

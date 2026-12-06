@@ -241,6 +241,15 @@ namespace FleetProtocol.Range
                     );
             }
 
+            if (ship.destroyedAntenna || ship.destroyedRadar)
+            {
+                var electronics = Card(right, "Связь и разведка");
+                if (ship.destroyedAntenna)
+                    AddSensorService(electronics, ship.id, "антенну", model.antenna, antenna: true);
+                if (ship.destroyedRadar)
+                    AddSensorService(electronics, ship.id, "радар", model.radar, antenna: false);
+            }
+
             var fitting = Card(right, "Вооружение");
             CampaignScreen.LabelIn(
                 fitting,
@@ -282,6 +291,24 @@ namespace FleetProtocol.Range
                     );
                 }
             }
+        }
+
+        private void AddSensorService(
+            VisualElement card,
+            int shipId,
+            string name,
+            FleetSensor part,
+            bool antenna
+        )
+        {
+            if (part?.Available != true)
+                return;
+            ActionButton(
+                card,
+                $"Заменить {name} · {part.price} кр.",
+                () => Apply(campaign.ReplaceSensor(shipId, antenna), "Модуль заменён."),
+                campaign.Credits >= part.price
+            );
         }
 
         private void Apply(string error, string success = "")

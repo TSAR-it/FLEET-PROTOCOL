@@ -19,6 +19,12 @@
       "radius": 2.4,
       "armorZone": 0,
       "shield": null,
+      "antenna": {
+        "id": "K-III-COM",
+        "zone": 5,
+        "price": 2
+      },
+      "radar": null,
       "supplyPrice": 2,
       "refit": {
         "slotId": "K-K04-02-01-E07",
@@ -97,6 +103,16 @@
         "overheat": 18,
         "price": 4
       },
+      "antenna": {
+        "id": "K-III-COM",
+        "zone": 5,
+        "price": 2
+      },
+      "radar": {
+        "id": "K-III-RAD",
+        "zone": 1,
+        "price": 2
+      },
       "supplyPrice": 1,
       "refit": {
         "slotId": "K-K14-02-01-E09",
@@ -154,6 +170,16 @@
       "radius": 2.4,
       "armorZone": 0,
       "shield": null,
+      "antenna": {
+        "id": "P-III-COM",
+        "zone": 5,
+        "price": 2
+      },
+      "radar": {
+        "id": "P-III-RAD",
+        "zone": 1,
+        "price": 2
+      },
       "supplyPrice": 2,
       "refit": {
         "slotId": "P-K08-02-01-E08",
@@ -219,6 +245,16 @@
         "overheat": 18,
         "price": 4
       },
+      "antenna": {
+        "id": "P-III-COM",
+        "zone": 5,
+        "price": 2
+      },
+      "radar": {
+        "id": "P-III-RAD",
+        "zone": 1,
+        "price": 2
+      },
       "supplyPrice": 1,
       "refit": {
         "slotId": "P-K07-02-01-E10",
@@ -263,6 +299,16 @@
       "radius": 2.8,
       "armorZone": 1,
       "shield": null,
+      "antenna": {
+        "id": "P-III-COM",
+        "zone": 5,
+        "price": 2
+      },
+      "radar": {
+        "id": "P-III-RAD",
+        "zone": 1,
+        "price": 2
+      },
       "supplyPrice": 1,
       "refit": {
         "slotId": "P-C03-02-01-E09",
@@ -315,6 +361,16 @@
         "overheat": 18,
         "price": 4
       },
+      "antenna": {
+        "id": "P-III-COM",
+        "zone": 5,
+        "price": 2
+      },
+      "radar": {
+        "id": "P-III-RAD",
+        "zone": 1,
+        "price": 2
+      },
       "supplyPrice": 1,
       "refit": {
         "slotId": "P-C10-02-01-E09",
@@ -366,6 +422,16 @@
         "power": 4.41,
         "overheat": 23,
         "price": 9
+      },
+      "antenna": {
+        "id": "P-II-COM",
+        "zone": 5,
+        "price": 5
+      },
+      "radar": {
+        "id": "P-II-RAD",
+        "zone": 1,
+        "price": 6
       },
       "supplyPrice": 6,
       "refit": {
@@ -431,6 +497,16 @@
         "power": 4.41,
         "overheat": 23,
         "price": 9
+      },
+      "antenna": {
+        "id": "P-II-COM",
+        "zone": 5,
+        "price": 5
+      },
+      "radar": {
+        "id": "P-II-RAD",
+        "zone": 1,
+        "price": 6
       },
       "supplyPrice": 6,
       "refit": {

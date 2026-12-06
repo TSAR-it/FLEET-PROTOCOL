@@ -11,6 +11,7 @@ namespace FleetProtocol.Simulation
         private FleetCatalog reinforcementCatalog;
         private Dictionary<int, FleetShip> reserveShipPlans;
         private bool reinforcementShields;
+        private bool reinforcementSensorDamage;
         private ReinforcementOrder[] replayReinforcements;
         private int nextRecordedRequest;
         private readonly List<ReinforcementOrder> reinforcementLog = new List<ReinforcementOrder>();
@@ -61,11 +62,13 @@ namespace FleetProtocol.Simulation
             FleetShip[] initial,
             FleetShip[] reserves,
             bool shieldRules,
-            ReinforcementOrder[] recorded = null
+            ReinforcementOrder[] recorded = null,
+            bool sensorDamageRules = false
         )
         {
             reinforcementCatalog = catalog;
             reinforcementShields = shieldRules;
+            reinforcementSensorDamage = sensorDamageRules;
             reinforcements = new ReinforcementSchedule(limit);
             reserves ??= Array.Empty<FleetShip>();
             reserveShipPlans = reserves.ToDictionary(ship => ship.id);
@@ -110,7 +113,8 @@ namespace FleetProtocol.Simulation
                         reinforcementCatalog,
                         new[] { reserveShipPlans[id] },
                         reinforcementShields,
-                        arriving: true
+                        arriving: true,
+                        sensorDamageRules: reinforcementSensorDamage
                     );
                 else
                 {

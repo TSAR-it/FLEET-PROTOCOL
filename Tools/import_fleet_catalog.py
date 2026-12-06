@@ -60,6 +60,15 @@ def generate(source):
                 power=params["active_power_MW"], overheat=params["empty_overheat_s"],
                 price=credits(module["price_credits"]),
             )
+        def hardware(kind):
+            slot = next((entry for entry in variant["slots"]
+                         if entry["required_kind"] == kind and entry["default_module_id"]), None)
+            if slot is None:
+                return None
+            module = modules[slot["default_module_id"]]
+            return dict(id=module["id"], zone=armor_zone.index(slot["zone"]),
+                        price=credits(module["price_credits"]))
+
         result.append(dict(
             id=key, model=variant["model_id"], name=variant["name"], shipClass=variant["class"],
             role=variant["role"], requiredRank=RANK[variant["unlock_rank"]],
@@ -70,6 +79,7 @@ def generate(source):
             rounds={"K-K04-02-01": 12, "K-K14-02-01": 10}.get(key, [11, 14, 17, 20][index]),
             mass=[85, 117, 153, 200][index], radius=[2.4, 2.8, 3.2, 3.6][index],
             armorZone=armor_zone.index(slot["zone"]), shield=shield,
+            antenna=hardware("COM"), radar=hardware("RAD"),
             supplyPrice=max(1, credits(ammunition[options[0]["ammo"]]["price_credits"] * 8)),
             refit=dict(slotId=slot["id"], rank=slot["rank"], kind=slot["required_kind"],
                        placement=slot["placement"], mount=slot["required_mount"],

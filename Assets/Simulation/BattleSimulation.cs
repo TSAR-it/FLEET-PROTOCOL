@@ -149,6 +149,7 @@ namespace FleetProtocol.Simulation
             foreach (ShipBody ship in ships)
             {
                 ship.Shield?.CheckMount(ship.Systems);
+                ship.CheckSensorMounts();
                 ship.Motion = ship.Motion.Accelerate(
                     ship.Thrust,
                     ship.AngularThrust,
@@ -389,6 +390,7 @@ namespace FleetProtocol.Simulation
                 return;
             ship.Systems.Damage(ShipSystems.LocateArmor(ship.Motion.Heading, outward), damage);
             ship.Shield?.CheckMount(ship.Systems);
+            ship.CheckSensorMounts();
             if (ship.Systems.Destroyed)
             {
                 destroyedShips.Add(ship);

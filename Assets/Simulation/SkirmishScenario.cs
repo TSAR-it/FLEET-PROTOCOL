@@ -73,7 +73,8 @@ namespace FleetProtocol.Simulation
             bool rescueRules = true,
             bool shieldRules = false,
             bool radioRules = false,
-            bool commandEconomy = false
+            bool commandEconomy = false,
+            bool sensorDamageRules = false
         )
             : this(
                 doctrine,
@@ -90,7 +91,8 @@ namespace FleetProtocol.Simulation
                 rescueRules,
                 shieldRules,
                 radioRules,
-                commandEconomy
+                commandEconomy,
+                sensorDamageRules
             ) { }
 
         internal SkirmishScenario(
@@ -108,7 +110,8 @@ namespace FleetProtocol.Simulation
             bool rescueRules = true,
             bool shieldRules = false,
             bool radioRules = false,
-            bool commandEconomy = false
+            bool commandEconomy = false,
+            bool sensorDamageRules = false
         )
         {
             this.radioRules = radioRules;
@@ -138,7 +141,7 @@ namespace FleetProtocol.Simulation
             }
             Decisions = decisions.AsReadOnly();
             if (ships != null)
-                AddFleet(catalog, ships, shieldRules);
+                AddFleet(catalog, ships, shieldRules, sensorDamageRules: sensorDamageRules);
             else
             {
                 AddCrew(
@@ -222,6 +225,8 @@ namespace FleetProtocol.Simulation
             ship.rounds = systems.Rounds;
             ship.destroyedWeapon = crew.WeaponDestroyed || systems.Armor(crew.WeaponZone) <= 0;
             ship.destroyedShield |= crew.Ship.Shield?.Destroyed == true;
+            ship.destroyedAntenna |= crew.Ship.AntennaDestroyed;
+            ship.destroyedRadar |= crew.Ship.RadarDestroyed;
             for (int i = 0; i < ship.armor.Length; i++)
                 ship.armor[i] = (int)MathF.Ceiling(systems.Armor((ArmorZone)i));
         }
@@ -366,7 +371,8 @@ namespace FleetProtocol.Simulation
             FleetCatalog catalog,
             FleetShip[] ships,
             bool shieldRules,
-            bool arriving = false
+            bool arriving = false,
+            bool sensorDamageRules = false
         )
         {
             int[] occupied = new int[4];
@@ -419,6 +425,8 @@ namespace FleetProtocol.Simulation
                         )
                     );
                 }
+                if (sensorDamageRules)
+                    crews[crews.Count - 1].Ship.InstallSensors(model, ship);
                 roster.Add(ship.id, model);
             }
         }

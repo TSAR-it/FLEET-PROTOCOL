@@ -122,6 +122,7 @@ namespace FleetProtocol.Simulation
         public bool shieldRules;
         public bool radioRules;
         public bool commandEconomy;
+        public bool sensorDamageRules;
         public int reinforcementLimit;
         public FleetShip[] reserves;
         public ReinforcementOrder[] reinforcementOrders;
@@ -173,7 +174,8 @@ namespace FleetProtocol.Simulation
                         rescueRules,
                         shieldRules,
                         radioRules,
-                        commandEconomy
+                        commandEconomy,
+                        sensorDamageRules
                     );
 
                     if (reinforcementLimit > 0)
@@ -183,7 +185,8 @@ namespace FleetProtocol.Simulation
                             ships,
                             reserves,
                             shieldRules,
-                            reinforcementOrders ?? Array.Empty<ReinforcementOrder>()
+                            reinforcementOrders ?? Array.Empty<ReinforcementOrder>(),
+                            sensorDamageRules
                         );
                     return battle;
                 }
