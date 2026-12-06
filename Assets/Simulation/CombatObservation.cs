@@ -13,6 +13,7 @@ namespace FleetProtocol.Simulation
             ShipBody[] ownShips,
             ShipBody[] availableObservers,
             VisibleShip[] enemies,
+            VisibleShip[] opticalAllies,
             VisibleProjectile[] visibleProjectiles,
             RadarContact[] radar,
             RadioSector[] radio,
@@ -25,6 +26,7 @@ namespace FleetProtocol.Simulation
             OwnShips = ownShips;
             AvailableObservers = availableObservers;
             Enemies = enemies;
+            OpticalAllies = opticalAllies;
             Projectiles = visibleProjectiles;
             Radar = radar;
             Radio = radio;
@@ -38,6 +40,7 @@ namespace FleetProtocol.Simulation
         public IReadOnlyList<ShipBody> OwnShips { get; }
         public IReadOnlyList<ShipBody> AvailableObservers { get; }
         public IReadOnlyList<VisibleShip> Enemies { get; }
+        public IReadOnlyList<VisibleShip> OpticalAllies { get; }
         public IReadOnlyList<VisibleProjectile> Projectiles { get; }
         public IReadOnlyList<RadarContact> Radar { get; }
         public IReadOnlyList<RadioSector> Radio { get; }
@@ -110,20 +113,23 @@ namespace FleetProtocol.Simulation
                     .ToArray();
 
             var visible = new List<VisibleShip>();
+            var opticalAllies = new List<VisibleShip>();
             var identified = new HashSet<int>();
             var warp = new List<ObservedWarp>();
             if (observer != null)
             {
                 foreach (var target in battle.Ships)
                 {
-                    if (target.Fleet == observer.Fleet)
+                    bool ally = target.Fleet == observer.Fleet;
+                    if (ally && (relays.Contains(target.Id) || target.IsLandingCraft))
                         continue;
 
                     var level = VisualContacts.Level(observer, target);
+                    var contacts = ally ? opticalAllies : visible;
                     if (level >= VisualLevel.Identified)
                     {
                         identified.Add(target.Id);
-                        visible.Add(
+                        contacts.Add(
                             new VisibleShip(
                                 target.Id,
                                 target.Motion.Position,
@@ -135,7 +141,7 @@ namespace FleetProtocol.Simulation
                         );
                     }
                     else if (level == VisualLevel.Bearing)
-                        visible.Add(new VisibleShip(null, BearingEstimate(target), 0, 0, level));
+                        contacts.Add(new VisibleShip(null, BearingEstimate(target), 0, 0, level));
                 }
             }
 
@@ -198,6 +204,7 @@ namespace FleetProtocol.Simulation
                 own,
                 available,
                 visible.ToArray(),
+                opticalAllies.ToArray(),
                 shots,
                 radar,
                 observer != null && sensors != null

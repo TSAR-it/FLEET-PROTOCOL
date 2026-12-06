@@ -161,61 +161,11 @@ namespace FleetProtocol.Range
                 Color enemyColor =
                     Observation.Observer?.Fleet == SkirmishScenario.Amber ? Blue : Amber;
                 foreach (VisibleShip enemy in Observation.Enemies)
-                {
-                    Vector2 position = Project(enemy.Position);
-                    if (enemy.IsLandingCraft)
-                        DrawLandingCraft(painter, position, enemy.Heading, enemyColor);
-                    else if (enemy.Level == VisualLevel.Bearing)
-                    {
-                        if (art.Bearing != null)
-                            TacticalArt.DrawImage(
-                                context,
-                                art.Bearing,
-                                position,
-                                18,
-                                Vector2.up * -1
-                            );
-                        else
-                            Ring(painter, position, 5, enemyColor);
-                    }
-                    else if (
-                        enemy.Level == VisualLevel.Detailed
-                        && enemy.Id.HasValue
-                        && art.DrawHull(
-                            context,
-                            enemy.Id.Value,
-                            position,
-                            enemy.Heading,
-                            Mathf.Max(37, enemy.Radius * scale * 4.1f)
-                        )
-                    )
-                    {
-                        Ring(
-                            painter,
-                            position,
-                            Mathf.Max(11, enemy.Radius * scale * 1.2f),
-                            enemyColor
-                        );
-                    }
-                    else
-                    {
-                        Ring(
-                            painter,
-                            position,
-                            Mathf.Max(11, enemy.Radius * scale * 1.2f),
-                            enemyColor
-                        );
-                        DrawShip(
-                            painter,
-                            position,
-                            SimulationVector.Zero,
-                            enemy.Heading,
-                            enemy.Radius * 0.7f,
-                            enemyColor,
-                            scale
-                        );
-                    }
-                }
+                    DrawOpticalContact(enemy, enemyColor);
+                Color allyColor =
+                    Observation.Observer?.Fleet == SkirmishScenario.Amber ? Amber : Blue;
+                foreach (VisibleShip ally in Observation.OpticalAllies)
+                    DrawOpticalContact(ally, allyColor);
             }
 
             foreach (ShipBody ship in Observation?.OwnShips ?? battle.Ships)
@@ -319,6 +269,47 @@ namespace FleetProtocol.Range
                     mark.Contact.Kind == ContactKind.ProjectileImpact ? art.ImpactAt(age) : null;
                 if (combatEffects && frame != null)
                     TacticalArt.DrawImage(context, frame, position, 34, Vector2.down);
+            }
+
+            void DrawOpticalContact(VisibleShip contact, Color color)
+            {
+                Vector2 position = Project(contact.Position);
+                if (contact.IsLandingCraft)
+                    DrawLandingCraft(painter, position, contact.Heading, color);
+                else if (contact.Level == VisualLevel.Bearing)
+                {
+                    if (art.Bearing != null)
+                        TacticalArt.DrawImage(context, art.Bearing, position, 18, Vector2.up * -1);
+                    else
+                        Ring(painter, position, 5, Color.white);
+                }
+                else if (
+                    contact.Level == VisualLevel.Detailed
+                    && contact.Id.HasValue
+                    && art.DrawHull(
+                        context,
+                        contact.Id.Value,
+                        position,
+                        contact.Heading,
+                        Mathf.Max(37, contact.Radius * scale * 4.1f)
+                    )
+                )
+                {
+                    Ring(painter, position, Mathf.Max(11, contact.Radius * scale * 1.2f), color);
+                }
+                else
+                {
+                    Ring(painter, position, Mathf.Max(11, contact.Radius * scale * 1.2f), color);
+                    DrawShip(
+                        painter,
+                        position,
+                        SimulationVector.Zero,
+                        contact.Heading,
+                        contact.Radius * 0.7f,
+                        color,
+                        scale
+                    );
+                }
             }
         }
 

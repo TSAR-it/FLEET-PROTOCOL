@@ -628,6 +628,9 @@ namespace FleetProtocol.Range
                                 $"{plot.HullName(ship.Id)}  Остов {ship.Systems.Hull:F0} · Энергия {ship.Systems.Energy:F1} · БК {ship.Systems.Rounds}"
                             )
                     );
+                int opticalAllies = observation.OpticalAllies.Count(ship => ship.Id.HasValue);
+                if (opticalAllies > 0)
+                    sensorStatus.text += $" · Визуально своих: {opticalAllies}";
             }
             if (campaignOperation && !preparing && !confirmExit)
                 home.text = Running ? "Прервать вылет" : "Итоги операции";

@@ -447,6 +447,13 @@ namespace FleetProtocol.Simulation.Tests
             Assert.False(isolated.IsGlobal);
             Assert.Equal(id, isolated.Observer.Id);
             Assert.Single(isolated.AvailableObservers);
+            Assert.Single(isolated.OwnShips);
+            var escort = battle.Battle.Ships.First(ship =>
+                ship.Id != id && ship.Fleet == observer.Fleet
+            );
+            var near = Assert.Single(isolated.OpticalAllies);
+            Assert.Equal(escort.Id, near.Id);
+            Assert.Equal(escort.Motion.Position, near.Position);
             observer.Systems.RepairArmor(mount, observer.Systems.ArmorCapacity);
             Assert.True(observer.AntennaDestroyed);
 
