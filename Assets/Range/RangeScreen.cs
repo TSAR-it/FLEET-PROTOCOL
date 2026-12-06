@@ -378,7 +378,7 @@ namespace FleetProtocol.Range
             seekTick = -1;
             accumulator = 0;
             skirmish = simulation;
-            title.text = "Повтор · " + Campaign.Operations[replay.operation].Name;
+            title.text = "Повтор · " + replay.Details.Name;
             campaign.style.display = DisplayStyle.None;
             preparation.style.display = DisplayStyle.None;
             mode.style.display = DisplayStyle.None;
@@ -506,9 +506,24 @@ namespace FleetProtocol.Range
                 : "Прогон завершён";
             bool showLanding = combat && skirmish.LandingSites.Count > 0;
             ConvoyStatus convoy = combat ? skirmish.Convoy : ConvoyStatus.None;
+            RescueStatus rescue = combat ? skirmish.Rescue : RescueStatus.None;
             objectiveStatus.style.display =
-                showLanding || convoy != ConvoyStatus.None ? DisplayStyle.Flex : DisplayStyle.None;
-            if (convoy != ConvoyStatus.None)
+                showLanding || convoy != ConvoyStatus.None || rescue != RescueStatus.None
+                    ? DisplayStyle.Flex
+                    : DisplayStyle.None;
+            if (rescue != RescueStatus.None)
+            {
+                objectiveStatus.text = rescue switch
+                {
+                    RescueStatus.Breach => "Спасение Элизы · выведите из строя корму крейсера",
+                    RescueStatus.Approach => "Десантный аппарат идёт на стыковку",
+                    RescueStatus.Boarding => "Абордаж · бой внутри крейсера",
+                    RescueStatus.Extraction => "Элиза на борту аппарата · прикройте эвакуацию",
+                    RescueStatus.Rescued => "Элиза эвакуирована · задача выполнена",
+                    _ => "Спасение сорвано",
+                };
+            }
+            else if (convoy != ConvoyStatus.None)
             {
                 objectiveStatus.text = convoy switch
                 {

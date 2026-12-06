@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -143,12 +144,25 @@ namespace FleetProtocol.Simulation.Tests
                     )
                 );
                 var battle = campaign.LaunchFleet();
+                var rescueStages = new HashSet<RescueStatus>();
                 for (int step = 0; step < 3600 && !battle.IsComplete; step++)
+                {
+                    if (mission == 3)
+                        rescueStages.Add(battle.Rescue);
                     battle.Step();
+                }
                 Assert.True(
                     battle.IsComplete && battle.ObjectiveMet,
-                    Campaign.Operations[mission].Name
+                    $"{Campaign.Operations[mission].Name} · {battle.Rescue} · {battle.Outcome}"
                 );
+                if (mission == 3)
+                {
+                    Assert.Contains(RescueStatus.Approach, rescueStages);
+                    Assert.Contains(RescueStatus.Boarding, rescueStages);
+                    Assert.Contains(RescueStatus.Extraction, rescueStages);
+                    Assert.Equal(RescueStatus.Rescued, battle.Rescue);
+                    Assert.True(battle.CruiserSecured);
+                }
                 Assert.True(campaign.Settle(battle));
                 campaign = new Campaign(RoundTrip(campaign.Snapshot()), catalog);
                 if (campaign.OperationIndex == 3)
@@ -160,7 +174,7 @@ namespace FleetProtocol.Simulation.Tests
                         Assert.Empty(campaign.SetDeployed(frigate.id, true));
                 }
                 if (
-                    campaign.OperationIndex == 7
+                    campaign.Current?.RequiresLandingCarrier == true
                     && !campaign.Fleet.Any(ship =>
                         ship.deployed && campaign.Model(ship.variant).landing
                     )

@@ -84,6 +84,12 @@ namespace FleetProtocol.Range
         {
             selectedId = Data.Current?.System
                 ?? Campaign.Operations[Campaign.Operations.Count - 1].System;
+            destinations.choices = Campaign
+                .Operations.Select(
+                    (operation, index) =>
+                        index == Data.OperationIndex ? Data.Current.Name : operation.Name
+                )
+                .ToList();
             destinations.SetValueWithoutNotify(
                 Data.Current?.Name ?? Campaign.Operations[Campaign.Operations.Count - 1].Name
             );
@@ -135,7 +141,7 @@ namespace FleetProtocol.Range
                 var row = new VisualElement();
                 row.AddToClassList("fleet-card");
                 archive.Add(row);
-                var operation = Campaign.Operations[record.operation];
+                var operation = record.Details;
                 LabelIn(row, operation.Name, "range-section-title");
                 double seconds = record.ticks / (double)BattleSimulation.TicksPerSecond;
                 string result = string.IsNullOrEmpty(record.result) ? "" : $" · {record.result}";

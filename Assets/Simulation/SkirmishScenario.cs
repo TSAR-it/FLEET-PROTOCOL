@@ -49,6 +49,10 @@ namespace FleetProtocol.Simulation
         private readonly FleetDoctrineControl command;
         private readonly PlanetaryLanding landing;
         private readonly ConvoyEscort convoy;
+        private readonly BoardingRescue boarding;
+        private static readonly DoctrineDecision RetreatCruiser = DoctrineProgram
+            .Parse("entry retreat\nretreat: withdraw")
+            .Evaluate(false, 100, 0);
         private readonly bool allowSurrender;
         private readonly Dictionary<int, FleetHull> roster = new Dictionary<int, FleetHull>();
         private readonly List<DoctrineTrace> decisions = new List<DoctrineTrace>();
@@ -63,7 +67,8 @@ namespace FleetProtocol.Simulation
             FleetShip[] ships,
             int flagshipId,
             string[] reserveDoctrines = null,
-            DoctrineSwitch[] doctrineOrders = null
+            DoctrineSwitch[] doctrineOrders = null,
+            bool rescueRules = true
         )
             : this(
                 doctrine,
@@ -76,7 +81,8 @@ namespace FleetProtocol.Simulation
                 ships,
                 flagshipId,
                 reserveDoctrines,
-                doctrineOrders
+                doctrineOrders,
+                rescueRules
             ) { }
 
         internal SkirmishScenario(
@@ -90,7 +96,8 @@ namespace FleetProtocol.Simulation
             FleetShip[] ships = null,
             int flagshipId = BlueFlagshipId,
             string[] reserveDoctrines = null,
-            DoctrineSwitch[] doctrineOrders = null
+            DoctrineSwitch[] doctrineOrders = null,
+            bool rescueRules = true
         )
         {
             commandProgram = doctrine ?? DoctrineProgram.Assault;
@@ -135,8 +142,36 @@ namespace FleetProtocol.Simulation
             }
             int rounds = operation?.EnemyRounds ?? 2;
             int formation = operation?.Formation ?? 0;
-            AddCrew(3, Amber, 42, -8 - formation * 2, 108, rounds);
-            AddCrew(4, Amber, 47, 8 + formation * 3, 102, rounds);
+            bool rescue = configureObjectives && rescueRules && operation?.BoardingRescue == true;
+            if (rescue)
+            {
+                AddCrew(3, Amber, -13, -8, 143, rounds, headingOverride: 0);
+                roster.Add(
+                    3,
+                    new FleetHull
+                    {
+                        name = "Марк Аврелий",
+                        model = "F-CR01",
+                        shipClass = "Крейсер",
+                    }
+                );
+                AddCrew(4, Amber, 32, 8, 102, rounds);
+                var carrierIds =
+                    ships == null
+                        ? new[] { 2 }
+                        : ships
+                            .Where(ship => Campaign.IsCarrier(catalog, ship))
+                            .Select(ship => ship.id);
+                boarding = new BoardingRescue(
+                    crews.First(crew => crew.Ship.Id == 3).Ship,
+                    carrierIds
+                );
+            }
+            else
+            {
+                AddCrew(3, Amber, 42, -8 - formation * 2, 108, rounds);
+                AddCrew(4, Amber, 47, 8 + formation * 3, 102, rounds);
+            }
             if (configureObjectives && operation?.EscortConvoy == true)
                 convoy = new ConvoyEscort(Battle);
             sensors.Sweep(Battle);
@@ -181,6 +216,9 @@ namespace FleetProtocol.Simulation
         public BattleOutcome Outcome { get; private set; }
         public bool IsComplete { get; private set; }
         public bool ObjectiveMet { get; private set; }
+        public RescueStatus Rescue => boarding?.Status ?? RescueStatus.None;
+        public bool CruiserSecured =>
+            boarding?.Prize == true && Battle.Ships.Contains(boarding.Target);
         public ConvoyStatus Convoy => convoy?.Status ?? ConvoyStatus.None;
         public bool IsDefendingLanding => landing?.AttackingFleet == Amber;
         public IReadOnlyList<LandingSite> LandingSites =>
@@ -222,18 +260,31 @@ namespace FleetProtocol.Simulation
             convoy?.Prepare(Battle);
             foreach (Combatant crew in crews)
             {
-                if (crew.Active)
+                if (crew.Active && !IsPrize(crew.Ship))
                     PrepareShip(crew);
             }
 
+            boarding?.Prepare(Battle, CanLaunchRescue);
             Battle.Step();
+            boarding?.Resolve(
+                Battle,
+                crews.Any(crew =>
+                    crew.Active
+                    && crew.Ship.Fleet == Blue
+                    && !IsPrize(crew.Ship)
+                    && crew.Ship.Systems.Rounds > 0
+                    && !crew.WeaponDestroyed
+                    && !crew.Withdrawing
+                ),
+                CanLaunchRescue
+            );
             landing?.Resolve(Battle);
             convoy?.Resolve(Battle);
             FlagshipDestroyed |= Battle.DestroyedShips.Any(ship => ship.Id == FlagshipId);
 
             foreach (Combatant crew in crews)
             {
-                if (crew.Active)
+                if (crew.Active && !IsPrize(crew.Ship))
                     AdvanceEvacuation(crew);
             }
 
@@ -245,7 +296,9 @@ namespace FleetProtocol.Simulation
                 if (allowSurrender)
                     ResolveSurrender();
 
-                bool blueActive = crews.Any(crew => crew.Active && crew.Ship.Fleet == Blue);
+                bool blueActive = crews.Any(crew =>
+                    crew.Active && crew.Ship.Fleet == Blue && !IsPrize(crew.Ship)
+                );
                 bool amberActive = crews.Any(crew => crew.Active && crew.Ship.Fleet == Amber);
                 if (!blueActive || !amberActive)
                     Outcome =
@@ -257,16 +310,23 @@ namespace FleetProtocol.Simulation
             IsComplete =
                 Outcome != BattleOutcome.InProgress
                 && (landing == null || !landing.HasPending(Battle))
-                && convoy?.IsActive != true;
+                && convoy?.IsActive != true
+                && boarding?.Finished != false;
             if (IsComplete)
             {
                 ObjectiveMet =
-                    convoy != null ? convoy.Status == ConvoyStatus.Escaped
+                    boarding != null ? boarding.Status == RescueStatus.Rescued
+                    : convoy != null ? convoy.Status == ConvoyStatus.Escaped
                     : IsDefendingLanding ? !landing.AllCaptured
                     : Outcome == BattleOutcome.BlueVictory
                         && (landing == null || landing.AllCaptured);
             }
         }
+
+        private bool IsPrize(ShipBody ship) => boarding?.Prize == true && ship == boarding.Target;
+
+        private bool CanLaunchRescue(int id) =>
+            crews.Any(crew => crew.Ship.Id == id && crew.Active && !crew.Withdrawing);
 
         private void AddFleet(FleetCatalog catalog, FleetShip[] ships)
         {
@@ -310,7 +370,8 @@ namespace FleetProtocol.Simulation
             int? startingHull = null,
             WeaponFit weapon = null,
             FleetHull model = null,
-            FleetShip configuration = null
+            FleetShip configuration = null,
+            float? headingOverride = null
         )
         {
             var systems = new ShipSystems(hull, model?.armor ?? 23, ammo, 11, 12, 4, 8);
@@ -318,7 +379,7 @@ namespace FleetProtocol.Simulation
                 systems.RestoreArmor(configuration.armor);
             if (startingHull.HasValue)
                 systems.SetStartingHull(startingHull.Value);
-            float heading = fleet == Blue ? 0 : MathF.PI;
+            float heading = headingOverride ?? (fleet == Blue ? 0 : MathF.PI);
             var ship = Battle.AddShip(
                 id,
                 fleet,
@@ -355,20 +416,29 @@ namespace FleetProtocol.Simulation
                 ship.Fleet == Blue
                     ? command?.Program(crew.DoctrineSlot) ?? commandProgram
                     : DoctrineProgram.Assault;
-            DoctrineDecision decision = doctrine.Evaluate(
-                target != null,
-                systems.Hull * 100 / systems.HullCapacity,
-                systems.Rounds
-            );
+            DoctrineDecision decision =
+                ship == boarding?.Target
+                    ? RetreatCruiser
+                    : doctrine.Evaluate(
+                        target != null,
+                        systems.Hull * 100 / systems.HullCapacity,
+                        systems.Rounds
+                    );
             if (ship.Fleet == Blue && crew.LastNode != decision.NodeId)
                 decisions.Add(new DoctrineTrace(Battle.Tick, ship.Id, decision));
             crew.LastNode = decision.NodeId;
             crew.Withdrawing = decision.Order == DoctrineOrder.Withdraw;
 
-            Vector2? staging = landing?.StagingPoint(ship);
+            Vector2? rescueStaging = boarding?.StagingPoint(ship);
+            Vector2? staging = landing?.StagingPoint(ship) ?? rescueStaging;
             bool delivering =
                 staging.HasValue
-                && (Outcome != BattleOutcome.InProgress || (target == null && !crew.Withdrawing));
+                && (
+                    rescueStaging.HasValue
+                        ? !crew.Withdrawing
+                        : Outcome != BattleOutcome.InProgress
+                            || (target == null && !crew.Withdrawing)
+                );
             if (delivering)
                 crew.Withdrawing = false;
 
@@ -376,7 +446,8 @@ namespace FleetProtocol.Simulation
             bool holding = decision.Order == DoctrineOrder.Hold;
             Vector2 objective =
                 delivering ? staging.Value
-                : crew.Withdrawing && canWithdraw ? WarpZone(ship.Fleet)
+                : crew.Withdrawing && (canWithdraw || ship == boarding?.Target)
+                    ? WarpZone(ship.Fleet)
                 : holding ? crew.StartPosition
                 : target != null && (engaging || crew.Withdrawing) ? target.Motion.Position
                 : new Vector2(0, crew.StartPosition.Y);
@@ -446,6 +517,11 @@ namespace FleetProtocol.Simulation
                 && !crew.WeaponDestroyed
                 && Battle.Tick >= crew.NextShot
                 && MathF.Abs(turn) <= 0.25f
+                && (
+                    boarding == null
+                    || ship.Fleet != Blue
+                    || BoardingCorridorClear(ship, firingDirection, targetOffset.Length())
+                )
                 && systems.TryFire(crew.Weapon?.ShotPower ?? 10)
             )
             {
@@ -455,15 +531,42 @@ namespace FleetProtocol.Simulation
             systems.FinishTick();
         }
 
+        private bool BoardingCorridorClear(ShipBody ship, Vector2 direction, float targetDistance)
+        {
+            const float shotRadius = 0.12f;
+            Vector2 start = ship.Motion.Position + direction * (ship.Radius + shotRadius);
+            Vector2 velocity = ship.Motion.Velocity + direction * ArtillerySpeed;
+            return !Battle.Ships.Any(craft =>
+                craft.IsLandingCraft
+                && craft.Fleet == ship.Fleet
+                && VisualContacts.Level(ship, craft) >= VisualLevel.Identified
+                && SweptCircle.TryContact(
+                    start - craft.Motion.Position,
+                    velocity - craft.Motion.Velocity,
+                    craft.Radius + shotRadius,
+                    targetDistance / ArtillerySpeed,
+                    out _
+                )
+            );
+        }
+
         private ShipBody FindTarget(ShipBody ship)
         {
             ShipBody nearest = null;
             float best = float.PositiveInfinity;
-            bool intercept = landing != null && ship.Fleet != landing.AttackingFleet;
+            bool intercept =
+                (landing != null && ship.Fleet != landing.AttackingFleet)
+                || (boarding != null && ship.Fleet == Amber);
             foreach (ShipBody candidate in Battle.Ships)
             {
                 if (
                     ship.Fleet == candidate.Fleet
+                    || (
+                        ship.Fleet == Blue
+                        && candidate == boarding?.Target
+                        && boarding.SternOpen
+                        && !boarding.Finished
+                    )
                     || VisualContacts.Level(ship, candidate) < VisualLevel.Identified
                 )
                     continue;
@@ -494,7 +597,7 @@ namespace FleetProtocol.Simulation
                     continue;
 
                 var remaining = crews
-                    .Where(crew => crew.Active && crew.Ship.Fleet == fleet)
+                    .Where(crew => crew.Active && crew.Ship.Fleet == fleet && !IsPrize(crew.Ship))
                     .ToArray();
                 if (
                     remaining.Length == 0
@@ -505,6 +608,10 @@ namespace FleetProtocol.Simulation
                     )
                     || (landing?.AttackingFleet == fleet && landing.HasPending(Battle))
                     || (fleet == Blue && convoy?.IsActive == true)
+                    || (
+                        boarding?.Finished == false
+                        && (fleet == Amber || boarding.Status != RescueStatus.Breach)
+                    )
                 )
                     continue;
 

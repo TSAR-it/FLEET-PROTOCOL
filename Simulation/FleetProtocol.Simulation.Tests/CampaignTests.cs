@@ -141,6 +141,51 @@ namespace FleetProtocol.Simulation.Tests
             Assert.True(campaign.Settle(sortie));
         }
 
+        [Fact]
+        public void AFailedBoardingOpensTheAlternativeRescueAndPreservesLegacyReplays()
+        {
+            var initial = new CampaignSave { operation = 3 };
+            var campaign = new Campaign(initial);
+            var refit = FleetPreparationTests.LoadRefit();
+            Assert.True(refit.TryFit(refit.defaultModuleId, out var factory, out _));
+
+            var original = campaign.Launch(
+                DoctrineProgram.Parse("entry retreat\nretreat: withdraw"),
+                factory
+            );
+            Assert.Equal(RescueStatus.Breach, original.Rescue);
+            original.Step();
+            Assert.DoesNotContain(original.Battle.Ships, ship => ship.IsLandingCraft);
+            Finish(original);
+            Assert.Equal(RescueStatus.Failed, original.Rescue);
+            Assert.False(original.ObjectiveMet);
+            Assert.True(campaign.Settle(original));
+            Assert.Equal(3, campaign.OperationIndex);
+
+            var replay = campaign.LastReplay;
+            Assert.Equal("Трофейный сигнал", replay.Details.Name);
+            Assert.Equal(RescueStatus.Breach, replay.Open(refit).Rescue);
+            replay.rescueRules = false;
+            Assert.Equal(RescueStatus.None, replay.Open(refit).Rescue);
+
+            var resumed = new Campaign(campaign.Snapshot());
+            Assert.Equal("Спасение в Гардене", resumed.Current.Name);
+            Assert.False(resumed.Current.RequiresLandingCarrier);
+            var extraction = resumed.Launch(DoctrineProgram.Assault, factory);
+            Finish(extraction);
+            Assert.True(extraction.ObjectiveMet);
+            Assert.Equal(ConvoyStatus.Escaped, extraction.Convoy);
+            Assert.True(resumed.Settle(extraction));
+            Assert.Equal(4, resumed.OperationIndex);
+
+            var alternativeReplay = resumed.LastReplay;
+            Assert.Equal("Спасение в Гардене", alternativeReplay.Details.Name);
+            var rescueReplay = alternativeReplay.Open(refit);
+            Finish(rescueReplay);
+            Assert.Equal(extraction.Battle.Tick, rescueReplay.Battle.Tick);
+            Assert.Equal(extraction.Convoy, rescueReplay.Convoy);
+        }
+
         private static void Finish(SkirmishScenario sortie)
         {
             for (int i = 0; i < 3600 && !sortie.IsComplete; i++)

@@ -15,7 +15,8 @@ namespace FleetProtocol.Simulation
             int reward,
             LandingPlan landing = null,
             string controlTarget = null,
-            bool escortConvoy = false
+            bool escortConvoy = false,
+            bool boardingRescue = false
         )
         {
             System = system;
@@ -27,6 +28,7 @@ namespace FleetProtocol.Simulation
             Landing = landing;
             ControlTarget = controlTarget;
             EscortConvoy = escortConvoy;
+            BoardingRescue = boardingRescue;
         }
 
         public string System { get; }
@@ -35,7 +37,9 @@ namespace FleetProtocol.Simulation
         public int Reward { get; }
         public string ControlTarget { get; }
         internal bool EscortConvoy { get; }
-        public bool RequiresLandingCarrier => Landing?.Fleet == SkirmishScenario.Blue;
+        public bool RequiresLandingCarrier =>
+            BoardingRescue || Landing?.Fleet == SkirmishScenario.Blue;
+        internal bool BoardingRescue { get; }
         internal LandingPlan Landing { get; }
         internal int EnemyRounds { get; }
         internal int Formation { get; }
@@ -46,6 +50,7 @@ namespace FleetProtocol.Simulation
     {
         public int version = 1;
         public int operation;
+        public bool alternativeRescue;
         public int credits = 160;
         public int flagship = 118;
         public int escort = 100;
@@ -79,6 +84,10 @@ namespace FleetProtocol.Simulation
         public string[] reserveDoctrines;
         public DoctrineSwitch[] doctrineOrders;
         public string result;
+        public bool rescueRules;
+        public bool alternativeRescue;
+
+        public CampaignOperation Details => Campaign.ResolveOperation(operation, alternativeRescue);
 
         public bool Available =>
             ticks > 0
@@ -109,12 +118,13 @@ namespace FleetProtocol.Simulation
                 {
                     return new SkirmishScenario(
                         DoctrineProgram.Parse(doctrine),
-                        Campaign.Operations[operation],
+                        Details,
                         catalog,
                         ships,
                         fleetFlagship,
                         reserveDoctrines,
-                        doctrineOrders
+                        doctrineOrders,
+                        rescueRules
                     );
                 }
                 catch (FormatException)
@@ -134,10 +144,11 @@ namespace FleetProtocol.Simulation
                 return new SkirmishScenario(
                     DoctrineProgram.Parse(doctrine),
                     weapon,
-                    Campaign.Operations[operation],
+                    Details,
                     flagship,
                     escort,
-                    configureObjectives: version >= 2
+                    configureObjectives: version >= 2,
+                    rescueRules: rescueRules
                 );
             }
             catch (FormatException)
@@ -150,6 +161,17 @@ namespace FleetProtocol.Simulation
     public sealed partial class Campaign
     {
         private const int ArchiveCapacity = 24;
+        private const int GardenOperationIndex = 3;
+        private const int CruiserCompensation = 60;
+        private static readonly CampaignOperation GardenExtraction = new CampaignOperation(
+            "B3-01",
+            "Спасение в Гардене",
+            "Группа спасения вывезла Элизу с крейсера. Прикройте её транспорт до синей варп-зоны.",
+            2,
+            1,
+            200,
+            escortConvoy: true
+        );
         public const int FlagshipCapacity = 118;
         public const int EscortCapacity = 100;
         public const int FlagshipReplacement = 95;
@@ -194,10 +216,11 @@ namespace FleetProtocol.Simulation
                     new CampaignOperation(
                         "B3-01",
                         "Трофейный сигнал",
-                        "Расчистите подход к кораблю ФЗИ, с которого поступил сигнал Элизы.",
+                        "Отключите корму крейсера ФЗИ. Десантный носитель доставит группу через брешь. Прикройте возвращение аппарата с Элизой.",
                         2,
                         2,
-                        200
+                        200,
+                        boardingRescue: true
                     ),
                     new CampaignOperation(
                         "C3-01",
@@ -309,7 +332,13 @@ namespace FleetProtocol.Simulation
 
         public int OperationIndex => state.operation;
         public CampaignOperation Current =>
-            OperationIndex < Operations.Count ? Operations[OperationIndex] : null;
+            ResolveOperation(OperationIndex, state.alternativeRescue);
+
+        internal static CampaignOperation ResolveOperation(int index, bool alternativeRescue) =>
+            index < 0 || index >= Operations.Count ? null
+            : alternativeRescue && index == GardenOperationIndex ? GardenExtraction
+            : Operations[index];
+
         public string Rank =>
             state.faction.Length > 0 ? "Контр-адмирал"
             : OperationIndex >= 6 ? "Капитан I ранга"
@@ -360,6 +389,8 @@ namespace FleetProtocol.Simulation
             {
                 version = 2,
                 operation = OperationIndex,
+                rescueRules = true,
+                alternativeRescue = state.alternativeRescue,
                 flagship = state.flagship,
                 escort = state.escort,
                 doctrine = (doctrine ?? DoctrineProgram.Assault).Source,
@@ -391,7 +422,9 @@ namespace FleetProtocol.Simulation
                 state.escort = battle.SurvivingHull(2);
                 recoveryMinimum = FlagshipService + EscortService;
             }
-            int payout = victory ? operation.Reward : 45;
+            bool cruiserTransferred = battle.CruiserSecured;
+            int payout =
+                (victory ? operation.Reward : 45) + (cruiserTransferred ? CruiserCompensation : 0);
             state.credits = Math.Min(999999, state.credits + payout);
             int recovery = Math.Max(0, recoveryMinimum - state.credits);
             state.credits += recovery;
@@ -401,6 +434,12 @@ namespace FleetProtocol.Simulation
                 : "обе стороны выбыли";
             state.report =
                 $"{operation.Name} · {(victory ? "задача выполнена" : "операция сорвана")} · {tactical} · +{payout} кр."
+                + (
+                    cruiserTransferred
+                        ? $" · Крейсер передан командованию (+{CruiserCompensation} кр.)"
+                        : ""
+                )
+                + (operation.BoardingRescue && !victory ? " · Открыта операция спасения" : "")
                 + (recovery > 0 ? $" · помощь верфи +{recovery} кр." : "");
             if (victory)
             {
@@ -413,7 +452,10 @@ namespace FleetProtocol.Simulation
                     state.controlledSystems = controlled.ToArray();
                 }
                 state.operation++;
+                state.alternativeRescue = false;
             }
+            else if (operation.BoardingRescue)
+                state.alternativeRescue = true;
             activeReplay.ticks = battle.Battle.Tick;
             activeReplay.result = victory ? "Задача выполнена" : "Операция сорвана";
             if (activeReplay.version == 3)
@@ -447,6 +489,7 @@ namespace FleetProtocol.Simulation
             new CampaignSave
             {
                 operation = saved.operation,
+                alternativeRescue = saved.alternativeRescue,
                 credits = saved.credits,
                 flagship = saved.flagship,
                 escort = saved.escort,

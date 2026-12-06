@@ -385,6 +385,8 @@ namespace FleetProtocol.Simulation
             {
                 version = 3,
                 operation = OperationIndex,
+                rescueRules = true,
+                alternativeRescue = state.alternativeRescue,
                 doctrine = Doctrine,
                 ships = fleet,
                 fleetFlagship = Flagship,

@@ -22,7 +22,7 @@ namespace FleetProtocol.Simulation
         }
 
         public int Id { get; }
-        public int Fleet { get; }
+        public int Fleet { get; internal set; }
         public float Radius { get; }
         public float Mass { get; }
         public float SpeedLimit { get; }
