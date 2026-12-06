@@ -61,6 +61,11 @@ namespace FleetProtocol.Range
         private Label status;
         private Label objectiveStatus;
         private VisualElement commandToolbar;
+        private VisualElement reserveToolbar;
+        private Label reserveStatus;
+        private DropdownField reservePicker;
+        private Button reserveRequest;
+        private int[] reserveIds = Array.Empty<int>();
         private Label commandPoints;
         private readonly Button[] doctrineSwitch = new Button[Campaign.DoctrineSlots];
         private Label impacts;
@@ -142,6 +147,10 @@ namespace FleetProtocol.Range
                 skirmish.Step();
                 UpdateObservation();
                 RegisterSensorEvents(previous);
+                foreach (int id in skirmish.ReinforcementsArriving)
+                    RegisterEvent(
+                        $"Волна {skirmish.ReinforcementWave} · {skirmish.ReinforcementName(id)} прибыл"
+                    );
                 foreach (DoctrineTrace trace in skirmish.Decisions)
                     if (
                         (
@@ -231,6 +240,15 @@ namespace FleetProtocol.Range
                 doctrineSwitch[slot] = button;
                 commandToolbar.Add(button);
             }
+            reserveToolbar = AddElement(field, "range-command-controls");
+            reserveStatus = AddLabel(reserveToolbar, "range-muted", "");
+            reservePicker = new DropdownField { tooltip = "Корабль резерва" };
+            reserveToolbar.Add(reservePicker);
+            reserveRequest = FleetWorkshop.ActionButton(
+                reserveToolbar,
+                "Подкрепление",
+                RequestReserve
+            );
             plot = new RangePlot();
             plot.AddToClassList("range-plot");
             field.Add(plot);
@@ -565,6 +583,7 @@ namespace FleetProtocol.Range
                     doctrineSwitch[i].SetEnabled(!replaying && skirmish.CanSwitchDoctrine(i));
                 }
             }
+            RefreshReserves();
             ownStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             radarLegend.style.display =
                 combat && !observation.IsGlobal ? DisplayStyle.Flex : DisplayStyle.None;
@@ -628,6 +647,49 @@ namespace FleetProtocol.Range
                 trainingRate.text = $"Скорость ×{trainingSpeed}";
             }
             plot.MarkDirtyRepaint();
+        }
+
+        private void RefreshReserves()
+        {
+            bool available = campaignOperation && skirmish.CanRequestReinforcements;
+            var ids = available ? skirmish.ReinforcementCandidates.ToArray() : Array.Empty<int>();
+            reserveToolbar.style.display =
+                available && (ids.Length > 0 || skirmish.ReservedCapacity > 0)
+                    ? DisplayStyle.Flex
+                    : DisplayStyle.None;
+            if (!reserveIds.SequenceEqual(ids))
+            {
+                reserveIds = ids;
+                reservePicker.choices = ids.Select(id =>
+                        $"{skirmish.ReinforcementName(id)} #{id:0000}"
+                    )
+                    .ToList();
+                if (ids.Length > 0)
+                    reservePicker.index = 0;
+            }
+            if (available)
+                reserveStatus.text =
+                    $"Волна {skirmish.ReinforcementWave} · Резерв {skirmish.ReservedCapacity}";
+            reservePicker.SetEnabled(available && ids.Length > 0);
+            reserveRequest.SetEnabled(available && ids.Length > 0);
+        }
+
+        private void RequestReserve()
+        {
+            int index = reservePicker.index;
+            if (index < 0 || index >= reserveIds.Length)
+                return;
+            int id = reserveIds[index];
+            var result = skirmish.RequestReinforcements(id);
+            if (result == ReinforcementResult.Accepted)
+                RegisterEvent(
+                    $"{skirmish.ReinforcementName(id)} зарегистрирован · волна {skirmish.ScheduledReinforcementWave(id)}"
+                );
+            else if (result == ReinforcementResult.CapacityExceeded)
+                RegisterEvent("Подкрепление · не хватает командной вместимости");
+            else
+                RegisterEvent("Подкрепление недоступно");
+            Refresh();
         }
 
         private void UpdateObservation()
@@ -774,6 +836,7 @@ namespace FleetProtocol.Range
                 DoctrineOrder.Advance => "Сближение",
                 DoctrineOrder.Engage => "Атака",
                 DoctrineOrder.Hold => "Удержание позиции",
+                DoctrineOrder.RequestReinforcement => "Запрос резерва",
                 _ => "Отход",
             };
             AddLabel(entry, "range-log-detail", $"{plot.HullName(trace.ShipId)} · {order}");

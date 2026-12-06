@@ -118,6 +118,9 @@ namespace FleetProtocol.Simulation
         public bool expandedStory;
         public bool shieldRules;
         public bool radioRules;
+        public int reinforcementLimit;
+        public FleetShip[] reserves;
+        public ReinforcementOrder[] reinforcementOrders;
         public bool alternativeRescue;
         public GalaxySortie galaxySortie;
 
@@ -155,7 +158,7 @@ namespace FleetProtocol.Simulation
                     return null;
                 try
                 {
-                    return new SkirmishScenario(
+                    var battle = new SkirmishScenario(
                         DoctrineProgram.Parse(doctrine),
                         Details,
                         catalog,
@@ -167,6 +170,17 @@ namespace FleetProtocol.Simulation
                         shieldRules,
                         radioRules
                     );
+
+                    if (reinforcementLimit > 0)
+                        battle.ConfigureReinforcements(
+                            catalog,
+                            reinforcementLimit,
+                            ships,
+                            reserves,
+                            shieldRules,
+                            reinforcementOrders ?? Array.Empty<ReinforcementOrder>()
+                        );
+                    return battle;
                 }
                 catch (FormatException)
                 {
@@ -619,7 +633,12 @@ namespace FleetProtocol.Simulation
             activeReplay.ticks = battle.Battle.Tick;
             activeReplay.result = victory ? "Задача выполнена" : "Операция сорвана";
             if (activeReplay.version == 3)
+            {
                 activeReplay.doctrineOrders = battle.DoctrineOrders.ToArray();
+                activeReplay.reinforcementOrders = battle
+                    .ReinforcementLog.Select(order => order.Copy())
+                    .ToArray();
+            }
             state.lastReplay = activeReplay;
             state.archive = new[] { activeReplay }
                 .Concat(state.archive)
@@ -688,6 +707,10 @@ namespace FleetProtocol.Simulation
         private static CampaignReplay CopyReplay(CampaignReplay replay)
         {
             replay.galaxySortie = replay.galaxySortie?.Copy();
+            replay.reserves = replay.reserves?.Select(ship => ship.Copy()).ToArray();
+            replay.reinforcementOrders = replay
+                .reinforcementOrders?.Select(order => order.Copy())
+                .ToArray();
             replay.ships = replay.ships?.Select(ship => ship.Copy()).ToArray();
             replay.reserveDoctrines =
                 replay.reserveDoctrines == null ? null : (string[])replay.reserveDoctrines.Clone();

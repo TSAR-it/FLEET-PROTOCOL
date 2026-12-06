@@ -12,20 +12,28 @@ namespace FleetProtocol.Simulation
         Engage,
         Hold,
         Withdraw,
+        RequestReinforcement,
     }
 
     public readonly struct DoctrineDecision
     {
-        internal DoctrineDecision(string nodeId, DoctrineOrder order, float distance)
+        internal DoctrineDecision(
+            string nodeId,
+            DoctrineOrder order,
+            float distance,
+            int reserveId = 0
+        )
         {
             NodeId = nodeId;
             Order = order;
             Distance = distance;
+            ReserveId = reserveId;
         }
 
         public string NodeId { get; }
         public DoctrineOrder Order { get; }
         public float Distance { get; }
+        public int ReserveId { get; }
     }
 
     public sealed class DoctrineNode
@@ -39,7 +47,10 @@ namespace FleetProtocol.Simulation
         public bool IsCondition =>
             Action == "contact" || Action == "ammo-at-most" || Action == "hull-below";
         public bool HasValue =>
-            Action == "ammo-at-most" || Action == "hull-below" || Action == "engage";
+            Action == "ammo-at-most"
+            || Action == "hull-below"
+            || Action == "engage"
+            || Action == "reinforce";
 
         public string ToSource()
         {
@@ -88,9 +99,14 @@ namespace FleetProtocol.Simulation
                         Condition.Contact => "contact",
                         Condition.AmmoAtMost => "ammo-at-most",
                         Condition.HullBelow => "hull-below",
+                        _ when pair.Value.Order == DoctrineOrder.RequestReinforcement =>
+                            "reinforce",
                         _ => pair.Value.Order.ToString().ToLowerInvariant(),
                     },
-                    Value = pair.Value.Value.ToString("0.#######", CultureInfo.InvariantCulture),
+                    Value =
+                        pair.Value.Order == DoctrineOrder.RequestReinforcement
+                            ? pair.Value.ShipId.ToString(CultureInfo.InvariantCulture)
+                            : pair.Value.Value.ToString("0.#######", CultureInfo.InvariantCulture),
                     Yes = pair.Value.Yes,
                     No = pair.Value.No,
                 })
@@ -192,7 +208,7 @@ namespace FleetProtocol.Simulation
                         pass = hullPercent < node.Value;
                         break;
                     default:
-                        return new DoctrineDecision(id, node.Order, node.Value);
+                        return new DoctrineDecision(id, node.Order, node.Value, node.ShipId);
                 }
                 id = pass ? node.Yes : node.No;
             }
@@ -228,6 +244,29 @@ namespace FleetProtocol.Simulation
                     : when == Condition.HullBelow ? Number(tokens[3], 0, 100)
                     : AmmoCount(tokens[3]);
                 return new Node(when, default, value, tokens[then + 1], tokens[then + 3]);
+            }
+
+            if (tokens[1] == "reinforce")
+            {
+                if (
+                    tokens.Length != 3
+                    || !int.TryParse(
+                        tokens[2],
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int shipId
+                    )
+                    || shipId <= 0
+                )
+                    throw new FormatException("Назначьте конкретный корабль резерва.");
+                return new Node(
+                    Condition.None,
+                    DoctrineOrder.RequestReinforcement,
+                    0,
+                    null,
+                    null,
+                    shipId
+                );
             }
 
             DoctrineOrder order = tokens[1] switch
@@ -295,13 +334,21 @@ namespace FleetProtocol.Simulation
 
         private readonly struct Node
         {
-            internal Node(Condition when, DoctrineOrder order, float value, string yes, string no)
+            internal Node(
+                Condition when,
+                DoctrineOrder order,
+                float value,
+                string yes,
+                string no,
+                int shipId = 0
+            )
             {
                 When = when;
                 Order = order;
                 Value = value;
                 Yes = yes;
                 No = no;
+                ShipId = shipId;
             }
 
             internal Condition When { get; }
@@ -309,6 +356,7 @@ namespace FleetProtocol.Simulation
             internal float Value { get; }
             internal string Yes { get; }
             internal string No { get; }
+            internal int ShipId { get; }
         }
     }
 

@@ -86,6 +86,17 @@ namespace FleetProtocol.Simulation
             ships.Remove(ship);
         }
 
+        internal void ReturnShip(ShipBody ship, MotionState motion)
+        {
+            if (!shipIds.Contains(ship.Id) || ships.Contains(ship) || ship.Systems.Destroyed)
+                throw new InvalidOperationException("The ship cannot be deployed again.");
+            ship.Motion = motion;
+            ship.Thrust = Vector2.Zero;
+            ship.AngularThrust = 0;
+            ships.Add(ship);
+            ships.Sort((first, second) => first.Id.CompareTo(second.Id));
+        }
+
         public void SetThrust(ShipBody ship, Vector2 acceleration, float angularAcceleration = 0)
         {
             RequireShip(ship);

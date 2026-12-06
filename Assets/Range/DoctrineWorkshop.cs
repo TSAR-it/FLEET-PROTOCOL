@@ -26,6 +26,7 @@ namespace FleetProtocol.Range
             "contact",
             "ammo-at-most",
             "hull-below",
+            "reinforce",
         };
         private static readonly string[] Titles =
         {
@@ -36,6 +37,7 @@ namespace FleetProtocol.Range
             "Есть контакт?",
             "Мало боеприпасов?",
             "Остов повреждён?",
+            "Вызвать резерв",
         };
         private readonly Action save;
         private readonly Label feedback;
@@ -268,7 +270,30 @@ namespace FleetProtocol.Range
             {
                 var node = nodes.First(item => item.Id == selected);
                 var card = FleetWorkshop.Card(edits, TitleOf(node));
-                if (node.HasValue)
+                if (node.Action == "reinforce")
+                {
+                    var reserve = campaign.Fleet.Where(ship => !ship.deployed).ToList();
+                    var options = new List<string> { "Выберите корабль" };
+                    options.AddRange(
+                        reserve.Select(ship =>
+                            $"{campaign.Model(ship.variant).name} #{ship.id:0000}"
+                        )
+                    );
+                    int index = reserve.FindIndex(ship =>
+                        ship.id.ToString(CultureInfo.InvariantCulture) == node.Value
+                    );
+                    var ship = new DropdownField(options, index + 1);
+                    ship.RegisterValueChangedCallback(_ =>
+                    {
+                        node.Value =
+                            ship.index <= 0
+                                ? ""
+                                : reserve[ship.index - 1].id.ToString(CultureInfo.InvariantCulture);
+                        canvas.UpdateDescription(node);
+                    });
+                    card.Add(ship);
+                }
+                else if (node.HasValue)
                 {
                     bool attack = node.Action == "engage";
                     bool ammo = node.Action == "ammo-at-most";
@@ -375,6 +400,7 @@ namespace FleetProtocol.Range
             node.Action == "engage" ? $"Дистанция {node.Value}"
             : node.Action == "ammo-at-most" ? $"{node.Value} снарядов или меньше"
             : node.Action == "hull-below" ? $"Остов ниже {node.Value}%"
+            : node.Action == "reinforce" ? $"Резерв #{node.Value}"
             : node.IsCondition ? "Проверка сенсоров"
             : "Приказ флоту";
 

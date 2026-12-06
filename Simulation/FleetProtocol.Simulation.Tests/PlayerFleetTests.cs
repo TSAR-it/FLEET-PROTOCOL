@@ -366,6 +366,67 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void AReservedHullArrivesThroughTheWarpZoneAtTheNextWave()
+        {
+            var campaign = new Campaign(catalog: LoadCatalog());
+            int frigate = campaign.Fleet.Single(ship => ship.variant == "P-F06-02-02").id;
+            Assert.Empty(campaign.SetDeployed(1, false));
+            var battle = campaign.LaunchFleet();
+
+            Assert.Contains(frigate, battle.ReinforcementCandidates);
+            Assert.Equal(ReinforcementResult.Accepted, battle.RequestReinforcements(frigate));
+            Assert.Equal(2, battle.ScheduledReinforcementWave(frigate));
+            Assert.DoesNotContain(battle.Battle.Ships, ship => ship.Id == frigate);
+
+            // Advance the clock while all ships stay at their deployment positions.
+            for (int tick = 0; tick < ReinforcementSchedule.TicksPerWave; tick++)
+                battle.Battle.Step();
+            battle.Step();
+
+            Assert.Equal(frigate, Assert.Single(battle.ReinforcementsArriving));
+            Assert.Equal(2, battle.ReinforcementWave);
+            var arrival = Assert.Single(battle.Battle.Ships, ship => ship.Id == frigate);
+            Assert.InRange(arrival.Motion.Position.X, -53, -51);
+            Assert.Equal(0, battle.ReservedCapacity);
+        }
+
+        [Fact]
+        public void AVisualReserveInstructionRegistersOnceAndIsReplayedAtItsOriginalTick()
+        {
+            var catalog = LoadCatalog();
+            var campaign = new Campaign(catalog: catalog);
+            var reserve = campaign.Fleet.Single(ship => ship.variant == "P-F06-02-02");
+            Assert.Empty(campaign.SetDeployed(1, false));
+            var block = new DoctrineNode
+            {
+                Id = "call",
+                Action = "reinforce",
+                Value = reserve.id.ToString(),
+            };
+            Assert.Empty(
+                campaign.SaveGraph(0, "call", new[] { block }, Array.Empty<DoctrinePosition>())
+            );
+
+            var battle = campaign.LaunchFleet();
+            battle.Step();
+            Assert.Equal(2, battle.ScheduledReinforcementWave(reserve.id));
+            Finish(battle);
+            Assert.True(campaign.Settle(battle));
+            var record = campaign.LastReplay;
+            var order = Assert.Single(record.reinforcementOrders);
+            Assert.Equal(0, order.tick);
+            Assert.Equal(reserve.id, Assert.Single(order.ships));
+
+            var replay = record.Open(null, catalog);
+            replay.Step();
+            Assert.Equal(2, replay.ScheduledReinforcementWave(reserve.id));
+            Finish(replay);
+            Assert.Equal(0, replay.ReservedCapacity);
+            Assert.Equal(battle.Outcome, replay.Outcome);
+            Assert.Equal(battle.Battle.Tick, replay.Battle.Tick);
+        }
+
+        [Fact]
         public void EmptyDoctrineFieldsFromUnitySaveRestoreTheBuiltInGraphs()
         {
             var catalog = LoadCatalog();

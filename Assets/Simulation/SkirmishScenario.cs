@@ -27,7 +27,7 @@ namespace FleetProtocol.Simulation
         MutualLoss,
     }
 
-    public sealed class SkirmishScenario
+    public sealed partial class SkirmishScenario
     {
         public const int Blue = 0;
         public const int Amber = 1;
@@ -275,6 +275,7 @@ namespace FleetProtocol.Simulation
             if (IsComplete)
                 return;
 
+            AdvanceReinforcements();
             decisions.Clear();
             warpSignals.Clear();
             SurrenderedFleet = null;
@@ -313,6 +314,8 @@ namespace FleetProtocol.Simulation
                     AdvanceEvacuation(crew);
             }
 
+            RecordReinforcementLosses();
+
             if (Battle.Tick % BattleSimulation.TicksPerSecond == 0)
                 sensors.Sweep(Battle);
 
@@ -339,6 +342,7 @@ namespace FleetProtocol.Simulation
                 && boarding?.Finished != false;
             if (IsComplete)
             {
+                reinforcements?.Close();
                 ObjectiveMet =
                     boarding != null ? boarding.Status == RescueStatus.Rescued
                     : convoy != null ? convoy.Status == ConvoyStatus.Escaped
@@ -354,7 +358,12 @@ namespace FleetProtocol.Simulation
         private bool CanLaunchRescue(int id) =>
             crews.Any(crew => crew.Ship.Id == id && crew.Active && !crew.Withdrawing);
 
-        private void AddFleet(FleetCatalog catalog, FleetShip[] ships, bool shieldRules)
+        private void AddFleet(
+            FleetCatalog catalog,
+            FleetShip[] ships,
+            bool shieldRules,
+            bool arriving = false
+        )
         {
             int[] occupied = new int[4];
             foreach (FleetShip ship in ships)
@@ -370,6 +379,12 @@ namespace FleetProtocol.Simulation
                         : (lane - 2) * 22 + (index % 2 == 0 ? -4 : 4);
                 if (lane == 0 && index % 2 == 1)
                     x -= 5;
+                if (arriving)
+                {
+                    Vector2 spawn = ReinforcementSpawn();
+                    x = spawn.X;
+                    y = spawn.Y;
+                }
                 AddCrew(
                     ship.id,
                     Blue,
@@ -380,7 +395,8 @@ namespace FleetProtocol.Simulation
                     ship.hull,
                     weapon,
                     model,
-                    ship
+                    ship,
+                    playerControlled: !arriving
                 );
                 if (shieldRules && !ship.destroyedShield && model.shield?.Available == true)
                 {
@@ -472,9 +488,26 @@ namespace FleetProtocol.Simulation
                         systems.Hull * 100 / systems.HullCapacity,
                         systems.Rounds
                     );
-            if (crew.UnderPlayerCommand && crew.LastNode != decision.NodeId)
+            bool newDecision = crew.LastNode != decision.NodeId;
+            if (crew.UnderPlayerCommand && newDecision)
                 decisions.Add(new DoctrineTrace(Battle.Tick, ship.Id, decision));
             crew.LastNode = decision.NodeId;
+            if (decision.Order == DoctrineOrder.RequestReinforcement)
+            {
+                bool authorized =
+                    crew.UnderPlayerCommand
+                    && (ship.Id == FlagshipId || command?.Receivers.Contains(ship.Id) == true);
+                if (authorized && newDecision)
+                    RequestReinforcements(decision.ReserveId);
+                decision = crew.Navigation
+                    ?? DoctrineProgram.Assault.Evaluate(
+                        target != null,
+                        systems.Hull * 100 / systems.HullCapacity,
+                        systems.Rounds
+                    );
+            }
+            else
+                crew.Navigation = decision;
             crew.Withdrawing = decision.Order == DoctrineOrder.Withdraw;
 
             Vector2? rescueStaging = boarding?.StagingPoint(ship);
@@ -700,8 +733,9 @@ namespace FleetProtocol.Simulation
             internal Vector2 StartPosition { get; }
             internal int DoctrineSlot { get; set; }
             internal string LastNode { get; set; }
+            internal DoctrineDecision? Navigation { get; set; }
             internal int NextShot { get; set; }
-            internal WarpDeparture Departure { get; } = new WarpDeparture();
+            internal WarpDeparture Departure { get; set; } = new WarpDeparture();
             internal bool Withdrawing { get; set; }
             internal bool UnderPlayerCommand { get; set; }
             internal WeaponFit Weapon { get; set; }

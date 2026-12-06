@@ -423,6 +423,12 @@ namespace FleetProtocol.Simulation
             if (!CanLaunch)
                 throw new InvalidOperationException(LaunchBlocker);
             var fleet = DeploymentSnapshot();
+            var reserveShips = state
+                .fleet.Where(ship =>
+                    !ship.deployed && !ship.destroyedWeapon && !ship.destroyedShield
+                )
+                .Select(ship => ship.Copy())
+                .ToArray();
             string[] reserves = { DoctrineAt(1), DoctrineAt(2) };
             activeReplay = new CampaignReplay
             {
@@ -432,6 +438,8 @@ namespace FleetProtocol.Simulation
                 expandedStory = true,
                 shieldRules = true,
                 radioRules = true,
+                reinforcementLimit = CommandLimit,
+                reserves = reserveShips,
                 alternativeRescue = state.alternativeRescue,
                 galaxySortie = state.galaxySortie?.Copy(),
                 doctrine = Doctrine,
@@ -448,6 +456,13 @@ namespace FleetProtocol.Simulation
                 reserves,
                 shieldRules: true,
                 radioRules: true
+            );
+            active.ConfigureReinforcements(
+                catalog,
+                CommandLimit,
+                fleet,
+                reserveShips,
+                shieldRules: true
             );
             return active;
         }
@@ -538,7 +553,7 @@ namespace FleetProtocol.Simulation
 
         private int SettleFleet(SkirmishScenario battle)
         {
-            foreach (FleetShip ship in state.fleet.Where(ship => ship.deployed))
+            foreach (FleetShip ship in state.fleet.Where(ship => battle.Participated(ship.id)))
                 battle.UpdateCondition(ship);
             state.fleet = state.fleet.Where(ship => ship.hull > 0).ToArray();
             if (!state.fleet.Any(ship => ship.id == Flagship))
