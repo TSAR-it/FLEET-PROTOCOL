@@ -8,6 +8,7 @@ namespace FleetProtocol.Simulation
     public sealed class FleetCatalog
     {
         public FleetHull[] variants = Array.Empty<FleetHull>();
+        public ShipyardDefinition yard;
 
         public FleetHull Find(string id) => Array.Find(variants, hull => hull.id == id);
     }
@@ -23,6 +24,7 @@ namespace FleetProtocol.Simulation
         public int requiredRank;
         public int capacity;
         public int price;
+        public int productionCost;
         public bool sold;
         public bool landing;
         public int hull;
@@ -193,14 +195,18 @@ namespace FleetProtocol.Simulation
                 return "Корпус недоступен в этой верфи.";
             if (!Available(hull))
                 return "Для заказа нужно повысить звание.";
-            if (Credits < hull.price)
+            if (ShipStock(hull) <= 0)
+                return "Партия корпусов распродана.";
+            int price = ShipPrice(hull);
+            if (Credits < price)
                 return "Недостаточно кредитов.";
             if (state.nextShipId == int.MaxValue)
                 return "Реестр кораблей заполнен.";
 
             var ship = FleetShip.Commission(hull, state.nextShipId++, false, hull.hull);
             state.fleet = state.fleet.Append(ship).ToArray();
-            state.credits -= hull.price;
+            state.credits -= price;
+            CompletePurchase(hull.id);
             return "";
         }
 
@@ -303,9 +309,13 @@ namespace FleetProtocol.Simulation
             var module = Array.Find(refit.modules, candidate => candidate.id == moduleId);
             if (!module.market)
                 return "Этот модуль отсутствует в ассортименте верфи.";
-            if (Credits < module.price)
+            if (ModuleStock(module) <= 0)
+                return "Партия модулей распродана.";
+            int price = ModulePrice(module);
+            if (Credits < price)
                 return "Недостаточно кредитов на модуль.";
-            state.credits -= module.price;
+            state.credits -= price;
+            CompletePurchase(module.id);
             state.modules = state.modules.Append(module.id).ToArray();
             return "";
         }
@@ -438,6 +448,7 @@ namespace FleetProtocol.Simulation
                 expandedStory = true,
                 shieldRules = true,
                 radioRules = true,
+                commandEconomy = true,
                 reinforcementLimit = CommandLimit,
                 reserves = reserveShips,
                 alternativeRescue = state.alternativeRescue,
@@ -455,7 +466,8 @@ namespace FleetProtocol.Simulation
                 Flagship,
                 reserves,
                 shieldRules: true,
-                radioRules: true
+                radioRules: true,
+                commandEconomy: true
             );
             active.ConfigureReinforcements(
                 catalog,
@@ -482,7 +494,8 @@ namespace FleetProtocol.Simulation
                     Flagship,
                     new[] { DoctrineAt(1), DoctrineAt(2) },
                     shieldRules: true,
-                    radioRules: true
+                    radioRules: true,
+                    commandEconomy: true
                 )
                 : null;
 
@@ -560,11 +573,9 @@ namespace FleetProtocol.Simulation
                 state.fleetFlagship = state.fleet.FirstOrDefault(ship => ship.deployed)?.id ?? 0;
 
             if (state.fleet.Length == 0)
-                return ShipyardStock.Where(Available).Min(hull => hull.price);
+                return ShipyardStock.Where(Available).Min(ShipPrice);
             if (Current.RequiresLandingCarrier && !state.fleet.Any(IsCarrier))
-                return ShipyardStock
-                    .Where(hull => hull.landing && Available(hull))
-                    .Min(hull => hull.price);
+                return ShipyardStock.Where(hull => hull.landing && Available(hull)).Min(ShipPrice);
             return 0;
         }
     }

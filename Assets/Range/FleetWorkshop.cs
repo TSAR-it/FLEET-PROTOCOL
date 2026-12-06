@@ -80,6 +80,21 @@ namespace FleetProtocol.Range
 
         private void RenderMarket()
         {
+            if (campaign.HasProduction)
+            {
+                var schedule = Card(left, "Производство");
+                CampaignScreen.LabelIn(
+                    schedule,
+                    $"Партия {campaign.ProductionCycle + 1} · Следующий цикл через {campaign.ProductionMinutesRemaining} мин.",
+                    "campaign-copy"
+                );
+                ActionButton(schedule, "Дождаться поставки", () =>
+                    Apply(
+                        campaign.WaitForProduction() ? "" : "Производство недоступно.",
+                        "Партия поступила на склад."
+                    )
+                );
+            }
             foreach (FleetHull model in campaign.ShipyardStock)
             {
                 var card = Card(left, $"{model.name} · {model.shipClass}");
@@ -92,9 +107,13 @@ namespace FleetProtocol.Range
                     $"{model.role} · {model.capacity} ед. вместимости{requirement}",
                     "campaign-copy"
                 );
+                int stock = campaign.ShipStock(model);
+                int price = campaign.ShipPrice(model);
+                if (campaign.HasProduction)
+                    CampaignScreen.LabelIn(card, $"На верфи · {stock}", "campaign-copy");
                 ActionButton(
                     card,
-                    $"Купить · {model.price} кр.",
+                    $"Купить · {price} кр.",
                     () =>
                     {
                         string error = campaign.BuyShip(model.id);
@@ -102,7 +121,7 @@ namespace FleetProtocol.Range
                             selected = campaign.Fleet.Last().id;
                         Apply(error, "Корабль поступил в резерв.");
                     },
-                    campaign.Available(model) && campaign.Credits >= model.price
+                    campaign.Available(model) && stock > 0 && campaign.Credits >= price
                 );
             }
         }
@@ -250,12 +269,18 @@ namespace FleetProtocol.Range
                         Apply(campaign.EquipModule(ship.id, module.id), "Вооружение заменено.")
                     );
                 if (module.market)
+                {
+                    int offered = campaign.ModuleStock(module);
+                    int price = campaign.ModulePrice(module);
+                    if (campaign.HasProduction)
+                        CampaignScreen.LabelIn(fitting, $"На верфи · {offered}", "campaign-copy");
                     ActionButton(
                         fitting,
-                        $"Купить модуль · {module.price} кр.",
+                        $"Купить модуль · {price} кр.",
                         () => Apply(campaign.BuyModule(ship.id, module.id), "Модуль на складе."),
-                        campaign.Credits >= module.price
+                        offered > 0 && campaign.Credits >= price
                     );
+                }
             }
         }
 

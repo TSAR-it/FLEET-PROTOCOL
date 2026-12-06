@@ -69,6 +69,7 @@ namespace FleetProtocol.Simulation
         public string ammo = "";
         public float energy = 0;
         public int price;
+        public int productionCost;
         public bool market;
     }
 

@@ -54,10 +54,10 @@ namespace FleetProtocol.Simulation.Tests
                 battle.Battle.Ships.Single(ship => ship.Id == bought.id).Motion.Position.Y < -20
             );
             Assert.True(battle.SwitchDoctrine(1));
-            Assert.Equal(6, battle.CommandPoints);
+            Assert.Equal(30, battle.CommandPoints);
             battle.Step();
             Assert.True(battle.SwitchDoctrine(0));
-            Assert.Equal(4, battle.CommandPoints);
+            Assert.Equal(15, battle.CommandPoints);
             Assert.NotEmpty(loaded.SetDeployed(bought.id, false));
             Assert.NotEmpty(loaded.SaveDoctrine(DoctrineProgram.AssaultText));
             for (int step = 0; step < 3600 && !battle.IsComplete; step++)
@@ -126,7 +126,8 @@ namespace FleetProtocol.Simulation.Tests
                         var replacement = campaign
                             .Model(ship.variant)
                             .refit.modules.First(module =>
-                                module.market || campaign.Modules(module.id) > 0
+                                campaign.Modules(module.id) > 0
+                                || (module.market && campaign.ModuleStock(module) > 0)
                             );
                         if (campaign.Modules(replacement.id) == 0)
                             Assert.Empty(campaign.BuyModule(ship.id, replacement.id));
@@ -424,6 +425,35 @@ namespace FleetProtocol.Simulation.Tests
             Assert.Equal(0, replay.ReservedCapacity);
             Assert.Equal(battle.Outcome, replay.Outcome);
             Assert.Equal(battle.Battle.Tick, replay.Battle.Tick);
+        }
+
+        [Fact]
+        public void ShipyardStockAndPricesFollowSavedProductionCycles()
+        {
+            var catalog = LoadCatalog();
+            var campaign = new Campaign(catalog: catalog);
+            var cutter = catalog.Find("P-K08-02-01");
+            int price = campaign.ShipPrice(cutter);
+            int supply = campaign.ShipStock(cutter);
+            Assert.True(supply > 0);
+            for (int unit = 0; unit < supply; unit++)
+            {
+                Assert.Empty(campaign.BuyShip(cutter.id));
+                Assert.Equal(price, campaign.ShipPrice(cutter));
+            }
+            Assert.Equal(0, campaign.ShipStock(cutter));
+            Assert.NotEmpty(campaign.BuyShip(cutter.id));
+
+            var restored = new Campaign(RoundTrip(campaign.Snapshot()), catalog);
+            Assert.Equal(0, restored.ShipStock(cutter));
+            Assert.True(restored.WaitForProduction());
+            Assert.True(campaign.WaitForProduction());
+            Assert.Equal(1, restored.ProductionCycle);
+            Assert.True(restored.ShipPrice(cutter) > price);
+            Assert.Equal(
+                JsonSerializer.Serialize(campaign.Snapshot().yardStock, Fields),
+                JsonSerializer.Serialize(restored.Snapshot().yardStock, Fields)
+            );
         }
 
         [Fact]

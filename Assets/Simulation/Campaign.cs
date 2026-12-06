@@ -95,6 +95,9 @@ namespace FleetProtocol.Simulation
         public DoctrineProfile[] reserves;
         public string[] controlledSystems = Array.Empty<string>();
         public int galaxyTurn;
+        public int productionCycle;
+        public int productionMinutes;
+        public ShipyardStockEntry[] yardStock;
         public GalaxySortie galaxySortie;
         public Territory[] territories = Array.Empty<Territory>();
     }
@@ -118,6 +121,7 @@ namespace FleetProtocol.Simulation
         public bool expandedStory;
         public bool shieldRules;
         public bool radioRules;
+        public bool commandEconomy;
         public int reinforcementLimit;
         public FleetShip[] reserves;
         public ReinforcementOrder[] reinforcementOrders;
@@ -168,7 +172,8 @@ namespace FleetProtocol.Simulation
                         doctrineOrders,
                         rescueRules,
                         shieldRules,
-                        radioRules
+                        radioRules,
+                        commandEconomy
                     );
 
                     if (reinforcementLimit > 0)
@@ -441,7 +446,10 @@ namespace FleetProtocol.Simulation
                     ? Copy(saved)
                     : new CampaignSave();
             if (catalog != null)
+            {
                 InitializeFleet(saved == null);
+                InitializeProduction();
+            }
             if (InOfflineGalaxy && state.territories.Length == 0)
                 InheritStoryControl();
             if (InOfflineGalaxy && state.galaxySortie != null)
@@ -581,6 +589,7 @@ namespace FleetProtocol.Simulation
 
             var operation = Current;
             bool victory = battle.ObjectiveMet;
+            RunProduction(5 + battle.Battle.Tick / (BattleSimulation.TicksPerSecond * 60));
             int recoveryMinimum;
             if (activeReplay.version == 3)
                 recoveryMinimum = SettleFleet(battle);
@@ -672,6 +681,9 @@ namespace FleetProtocol.Simulation
                 alternativeRescue = saved.alternativeRescue,
                 startedAtAwareness = saved.startedAtAwareness,
                 galaxyTurn = Math.Max(0, saved.galaxyTurn),
+                productionCycle = Math.Max(0, saved.productionCycle),
+                productionMinutes = Math.Max(0, saved.productionMinutes),
+                yardStock = saved.yardStock?.Select(entry => entry?.Copy()).ToArray(),
                 galaxySortie = saved.galaxySortie?.Copy(),
                 territories = saved.territories?.Select(territory => territory.Copy()).ToArray()
                     ?? Array.Empty<Territory>(),

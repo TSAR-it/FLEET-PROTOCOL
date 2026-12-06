@@ -42,7 +42,8 @@ def generate(source):
             options.append(dict(id=module["id"], name=module["name"], rank=module["rank"],
                                 kind=module["kind"], placement=module["placement"], mount=params["mount"],
                                 energy=params["energy_per_shot_MJ"], ammo=ammo,
-                                price=credits(module["price_credits"]), market=module["id"] in offered))
+                                price=credits(module["price_credits"]), productionCost=credits(module["production_cost_credits"]),
+                                market=module["id"] in offered))
         assert any(option["id"] == baseline for option in options), key
         index = ("Катер", "Корвет", "Фрегат", "Эсминец").index(variant["class"])
         hull = {"K-K04-02-01": 118, "K-K14-02-01": 100}.get(key, [93, 150, 210, 265][index])
@@ -63,6 +64,7 @@ def generate(source):
             id=key, model=variant["model_id"], name=variant["name"], shipClass=variant["class"],
             role=variant["role"], requiredRank=RANK[variant["unlock_rank"]],
             capacity=variant["capacity_points"], price=credits(variant["base_price_credits"]),
+            productionCost=credits(variant["production_cost_credits"]),
             sold=key in yard["ship_variant_ids"], landing=variant["factory_armament"]["has_boarding_hangar"],
             hull=hull, armor=[23, 27, 35, 40][index],
             rounds={"K-K04-02-01": 12, "K-K14-02-01": 10}.get(key, [11, 14, 17, 20][index]),
@@ -73,7 +75,10 @@ def generate(source):
                        placement=slot["placement"], mount=slot["required_mount"],
                        defaultModuleId=baseline, modules=options),
         ))
-    return {"variants": result}
+    return {"variants": result, "yard": {
+        "id": yard["yard_id"], "budget": credits(yard["budget_credits"]),
+        "warehouse": credits(yard["warehouse_budget_credits"]), "cycleMinutes": yard["cycle_minutes"],
+    }}
 
 
 if __name__ == "__main__":

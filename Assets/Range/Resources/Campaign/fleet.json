@@ -9,6 +9,7 @@
       "requiredRank": 0,
       "capacity": 2,
       "price": 20,
+      "productionCost": 14,
       "sold": false,
       "landing": false,
       "hull": 118,
@@ -37,6 +38,7 @@
             "energy": 2.92,
             "ammo": "P-III-RAIL-KIN",
             "price": 4,
+            "productionCost": 3,
             "market": true
           },
           {
@@ -49,6 +51,7 @@
             "energy": 2.75,
             "ammo": "K-III-RAIL-KIN",
             "price": 4,
+            "productionCost": 3,
             "market": false
           },
           {
@@ -61,6 +64,7 @@
             "energy": 2.92,
             "ammo": "P-III-RAIL-KIN",
             "price": 5,
+            "productionCost": 4,
             "market": true
           }
         ]
@@ -75,6 +79,7 @@
       "requiredRank": 0,
       "capacity": 3,
       "price": 38,
+      "productionCost": 27,
       "sold": false,
       "landing": false,
       "hull": 100,
@@ -111,6 +116,7 @@
             "energy": 0.36,
             "ammo": "P-III-ART-KIN",
             "price": 2,
+            "productionCost": 2,
             "market": true
           },
           {
@@ -123,6 +129,7 @@
             "energy": 0.34,
             "ammo": "K-III-ART-KIN",
             "price": 2,
+            "productionCost": 2,
             "market": false
           }
         ]
@@ -137,6 +144,7 @@
       "requiredRank": 0,
       "capacity": 2,
       "price": 23,
+      "productionCost": 17,
       "sold": true,
       "landing": false,
       "hull": 93,
@@ -165,6 +173,7 @@
             "energy": 2.92,
             "ammo": "P-III-RAIL-KIN",
             "price": 4,
+            "productionCost": 3,
             "market": true
           },
           {
@@ -177,6 +186,7 @@
             "energy": 2.92,
             "ammo": "P-III-RAIL-KIN",
             "price": 5,
+            "productionCost": 4,
             "market": true
           }
         ]
@@ -191,6 +201,7 @@
       "requiredRank": 0,
       "capacity": 2,
       "price": 28,
+      "productionCost": 20,
       "sold": true,
       "landing": true,
       "hull": 93,
@@ -227,6 +238,7 @@
             "energy": 0.36,
             "ammo": "P-III-ART-KIN",
             "price": 2,
+            "productionCost": 2,
             "market": true
           }
         ]
@@ -241,6 +253,7 @@
       "requiredRank": 0,
       "capacity": 3,
       "price": 48,
+      "productionCost": 36,
       "sold": true,
       "landing": true,
       "hull": 150,
@@ -269,6 +282,7 @@
             "energy": 0.36,
             "ammo": "P-III-ART-KIN",
             "price": 2,
+            "productionCost": 2,
             "market": true
           }
         ]
@@ -283,6 +297,7 @@
       "requiredRank": 0,
       "capacity": 4,
       "price": 68,
+      "productionCost": 50,
       "sold": true,
       "landing": false,
       "hull": 150,
@@ -319,6 +334,7 @@
             "energy": 0.36,
             "ammo": "P-III-ART-KIN",
             "price": 2,
+            "productionCost": 2,
             "market": true
           }
         ]
@@ -333,6 +349,7 @@
       "requiredRank": 1,
       "capacity": 7,
       "price": 136,
+      "productionCost": 100,
       "sold": true,
       "landing": false,
       "hull": 210,
@@ -369,6 +386,7 @@
             "energy": 11.08,
             "ammo": "P-II-RAIL-KIN",
             "price": 9,
+            "productionCost": 7,
             "market": true
           },
           {
@@ -381,6 +399,7 @@
             "energy": 11.08,
             "ammo": "P-II-RAIL-KIN",
             "price": 12,
+            "productionCost": 9,
             "market": true
           }
         ]
@@ -395,6 +414,7 @@
       "requiredRank": 1,
       "capacity": 11,
       "price": 271,
+      "productionCost": 200,
       "sold": true,
       "landing": false,
       "hull": 265,
@@ -431,6 +451,7 @@
             "energy": 11.08,
             "ammo": "P-II-RAIL-KIN",
             "price": 9,
+            "productionCost": 7,
             "market": true
           },
           {
@@ -443,10 +464,17 @@
             "energy": 11.08,
             "ammo": "P-II-RAIL-KIN",
             "price": 12,
+            "productionCost": 9,
             "market": true
           }
         ]
       }
     }
-  ]
+  ],
+  "yard": {
+    "id": "A3-01-Y01",
+    "budget": 300,
+    "warehouse": 900,
+    "cycleMinutes": 60
+  }
 }

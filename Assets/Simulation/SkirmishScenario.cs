@@ -72,7 +72,8 @@ namespace FleetProtocol.Simulation
             DoctrineSwitch[] doctrineOrders = null,
             bool rescueRules = true,
             bool shieldRules = false,
-            bool radioRules = false
+            bool radioRules = false,
+            bool commandEconomy = false
         )
             : this(
                 doctrine,
@@ -88,7 +89,8 @@ namespace FleetProtocol.Simulation
                 doctrineOrders,
                 rescueRules,
                 shieldRules,
-                radioRules
+                radioRules,
+                commandEconomy
             ) { }
 
         internal SkirmishScenario(
@@ -105,7 +107,8 @@ namespace FleetProtocol.Simulation
             DoctrineSwitch[] doctrineOrders = null,
             bool rescueRules = true,
             bool shieldRules = false,
-            bool radioRules = false
+            bool radioRules = false,
+            bool commandEconomy = false
         )
         {
             this.radioRules = radioRules;
@@ -115,7 +118,8 @@ namespace FleetProtocol.Simulation
                 command = new FleetDoctrineControl(
                     commandProgram,
                     reserveDoctrines,
-                    doctrineOrders
+                    doctrineOrders,
+                    commandEconomy
                 );
             FlagshipId = flagshipId;
             Battle = new BattleSimulation();
