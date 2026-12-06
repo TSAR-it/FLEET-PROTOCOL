@@ -203,6 +203,25 @@ namespace FleetProtocol.Range
                     campaign.Credits >= model.supplyPrice
                 );
 
+            if (model.shield?.Available == true)
+            {
+                var defense = Card(right, "Энергетический щит");
+                CampaignScreen.LabelIn(
+                    defense,
+                    ship.destroyedShield
+                        ? "Генератор уничтожен"
+                        : $"Заряд · {model.shield.capacity:F1} МДж",
+                    "campaign-copy"
+                );
+                if (ship.destroyedShield)
+                    ActionButton(
+                        defense,
+                        $"Заменить генератор · {model.shield.price} кр.",
+                        () => Apply(campaign.ReplaceShield(ship.id), "Генератор заменён."),
+                        campaign.Credits >= model.shield.price
+                    );
+            }
+
             var fitting = Card(right, "Вооружение");
             CampaignScreen.LabelIn(
                 fitting,

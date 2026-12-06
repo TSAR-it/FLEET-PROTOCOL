@@ -69,7 +69,8 @@ namespace FleetProtocol.Simulation
             int flagshipId,
             string[] reserveDoctrines = null,
             DoctrineSwitch[] doctrineOrders = null,
-            bool rescueRules = true
+            bool rescueRules = true,
+            bool shieldRules = false
         )
             : this(
                 doctrine,
@@ -83,7 +84,8 @@ namespace FleetProtocol.Simulation
                 flagshipId,
                 reserveDoctrines,
                 doctrineOrders,
-                rescueRules
+                rescueRules,
+                shieldRules
             ) { }
 
         internal SkirmishScenario(
@@ -98,7 +100,8 @@ namespace FleetProtocol.Simulation
             int flagshipId = BlueFlagshipId,
             string[] reserveDoctrines = null,
             DoctrineSwitch[] doctrineOrders = null,
-            bool rescueRules = true
+            bool rescueRules = true,
+            bool shieldRules = false
         )
         {
             commandProgram = doctrine ?? DoctrineProgram.Assault;
@@ -125,7 +128,7 @@ namespace FleetProtocol.Simulation
             }
             Decisions = decisions.AsReadOnly();
             if (ships != null)
-                AddFleet(catalog, ships);
+                AddFleet(catalog, ships, shieldRules);
             else
             {
                 AddCrew(
@@ -208,6 +211,7 @@ namespace FleetProtocol.Simulation
             ship.hull = SurvivingHull(ship.id);
             ship.rounds = systems.Rounds;
             ship.destroyedWeapon = crew.WeaponDestroyed || systems.Armor(crew.WeaponZone) <= 0;
+            ship.destroyedShield |= crew.Ship.Shield?.Destroyed == true;
             for (int i = 0; i < ship.armor.Length; i++)
                 ship.armor[i] = (int)MathF.Ceiling(systems.Armor((ArmorZone)i));
         }
@@ -344,7 +348,7 @@ namespace FleetProtocol.Simulation
         private bool CanLaunchRescue(int id) =>
             crews.Any(crew => crew.Ship.Id == id && crew.Active && !crew.Withdrawing);
 
-        private void AddFleet(FleetCatalog catalog, FleetShip[] ships)
+        private void AddFleet(FleetCatalog catalog, FleetShip[] ships, bool shieldRules)
         {
             int[] occupied = new int[4];
             foreach (FleetShip ship in ships)
@@ -372,6 +376,23 @@ namespace FleetProtocol.Simulation
                     model,
                     ship
                 );
+                if (shieldRules && !ship.destroyedShield && model.shield?.Available == true)
+                {
+                    var body = crews[crews.Count - 1].Ship;
+                    var spec = model.shield;
+                    const float mjToGameEnergy = 10;
+                    Battle.EquipShield(
+                        body,
+                        new ShieldGenerator(
+                            body.Radius * spec.radius,
+                            spec.capacity * mjToGameEnergy,
+                            spec.recharge * mjToGameEnergy,
+                            spec.overheat * BattleSimulation.TicksPerSecond,
+                            (ArmorZone)spec.zone,
+                            spec.power
+                        )
+                    );
+                }
                 roster.Add(ship.id, model);
             }
         }
@@ -406,6 +427,8 @@ namespace FleetProtocol.Simulation
                 new MotionState(new Vector2(x, y), Vector2.Zero, heading),
                 systems
             );
+            if (fleet == Blue && !playerControlled)
+                ship.CommandFleet = id;
             bool flagship = id == FlagshipId || id == 3;
             ship.RadioRange = flagship ? 38 : 24;
             ship.RadarRange = flagship ? 96 : 72;
@@ -545,6 +568,7 @@ namespace FleetProtocol.Simulation
                 Battle.Launch(ship, firingDirection * ArtillerySpeed, 0.12f, 0.65f, 150);
                 crew.NextShot = Battle.Tick + FireInterval;
             }
+            ship.Shield?.Recharge(Battle.Tick, systems);
             systems.FinishTick();
         }
 

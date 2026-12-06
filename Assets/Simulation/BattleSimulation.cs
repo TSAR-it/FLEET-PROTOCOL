@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace FleetProtocol.Simulation
@@ -29,6 +30,23 @@ namespace FleetProtocol.Simulation
         }
 
         public int Tick { get; private set; }
+
+        public void EquipShield(ShipBody ship, ShieldGenerator shield)
+        {
+            RequireShip(ship);
+            if (ship.Systems == null || shield == null || shield.Radius <= ship.Radius)
+                throw new ArgumentException(
+                    "A shield requires intact ship systems and must extend beyond the hull.",
+                    nameof(shield)
+                );
+            if (ship.Shield != null || ships.Any(body => ReferenceEquals(body.Shield, shield)))
+                throw new InvalidOperationException(
+                    "The generator and mounting ship must belong to a single installation."
+                );
+            ship.Shield = shield;
+            shield.CheckMount(ship.Systems);
+        }
+
         public IReadOnlyList<ShipBody> Ships { get; }
         public IReadOnlyList<Projectile> Projectiles { get; }
         public IReadOnlyList<BattleContact> Contacts { get; }
@@ -118,12 +136,15 @@ namespace FleetProtocol.Simulation
             contacts.Clear();
             destroyedShips.Clear();
             foreach (ShipBody ship in ships)
+            {
+                ship.Shield?.CheckMount(ship.Systems);
                 ship.Motion = ship.Motion.Accelerate(
                     ship.Thrust,
                     ship.AngularThrust,
                     ship.SpeedLimit,
                     StepSeconds
                 );
+            }
 
             float remaining = StepSeconds;
             int iterations = 0;
@@ -141,6 +162,8 @@ namespace FleetProtocol.Simulation
 
                 if (contact.Projectile == null)
                     ResolveCollision(contact.FirstShip, contact.Target, timeInTick);
+                else if (contact.Shield)
+                    ResolveShieldImpact(contact.Projectile, contact.Target, timeInTick);
                 else
                     ResolveImpact(contact.Projectile, contact.Target, timeInTick);
             }
@@ -194,6 +217,33 @@ namespace FleetProtocol.Simulation
                 {
                     earliest = time;
                     contact = new Candidate(null, ship, projectile, time);
+                }
+            }
+
+            ShieldFields fields = null;
+            foreach (ShipBody ship in ships)
+            {
+                if (ship.Shield?.Active(Tick) != true)
+                    continue;
+                fields ??= new ShieldFields(ships);
+                foreach (Projectile projectile in projectiles)
+                {
+                    if (
+                        !ShieldFields.Inside(ship, projectile, 0, 0.0001f)
+                        && SweptCircle.TryContact(
+                            projectile.Position - ship.Motion.Position,
+                            projectile.Velocity - ship.Motion.Velocity,
+                            ship.Shield.Radius + projectile.Radius,
+                            remaining,
+                            out float time
+                        )
+                        && time < earliest
+                        && fields.IsOuterEntry(ship, projectile, time, Tick)
+                    )
+                    {
+                        earliest = time;
+                        contact = new Candidate(null, ship, projectile, time, shield: true);
+                    }
                 }
             }
 
@@ -253,6 +303,33 @@ namespace FleetProtocol.Simulation
             );
         }
 
+        private void ResolveShieldImpact(Projectile projectile, ShipBody surface, float time)
+        {
+            var relative = projectile.Velocity - surface.Motion.Velocity;
+            float energy = projectile.Mass * relative.LengthSquared() * 0.5f;
+            if (energy <= 0)
+                return;
+
+            var fields = new ShieldFields(ships);
+            float absorbed = fields.Absorb(surface, projectile, energy, Tick);
+            contacts.Add(
+                new BattleContact(
+                    ContactKind.ShieldImpact,
+                    projectile.SourceId,
+                    surface.Id,
+                    time,
+                    projectile.Position,
+                    absorbed
+                )
+            );
+            if (absorbed >= energy)
+                projectiles.Remove(projectile);
+            else
+                projectile.Velocity =
+                    surface.Motion.Velocity
+                    + relative * MathF.Sqrt(MathF.Max(0, 1 - absorbed / energy));
+        }
+
         private void ResolveImpact(Projectile projectile, ShipBody ship, float time)
         {
             Vector2 relativeVelocity = projectile.Velocity - ship.Motion.Velocity;
@@ -300,6 +377,7 @@ namespace FleetProtocol.Simulation
             if (ship.Systems == null || damage <= 0)
                 return;
             ship.Systems.Damage(ShipSystems.LocateArmor(ship.Motion.Heading, outward), damage);
+            ship.Shield?.CheckMount(ship.Systems);
             if (ship.Systems.Destroyed)
             {
                 destroyedShips.Add(ship);
@@ -327,14 +405,22 @@ namespace FleetProtocol.Simulation
 
         private readonly struct Candidate
         {
-            public Candidate(ShipBody firstShip, ShipBody target, Projectile projectile, float time)
+            public Candidate(
+                ShipBody firstShip,
+                ShipBody target,
+                Projectile projectile,
+                float time,
+                bool shield = false
+            )
             {
                 FirstShip = firstShip;
                 Target = target;
                 Projectile = projectile;
                 Time = time;
+                Shield = shield;
             }
 
+            public bool Shield { get; }
             public ShipBody FirstShip { get; }
             public ShipBody Target { get; }
             public Projectile Projectile { get; }

@@ -6,6 +6,7 @@ namespace FleetProtocol.Simulation
     {
         ShipCollision,
         ProjectileImpact,
+        ShieldImpact,
     }
 
     public readonly struct BattleContact

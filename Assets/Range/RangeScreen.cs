@@ -19,6 +19,7 @@ namespace FleetProtocol.Range
         private Label title;
         private Label ownStatus;
         private Label sensorStatus;
+        private Label shieldStatus;
         private DropdownField observerPicker;
         private int? requestedObserverId;
         private Label radarLegend;
@@ -263,6 +264,7 @@ namespace FleetProtocol.Range
             report.Add(observerPicker);
             sensorStatus = AddLabel(report, "range-muted", "");
             sensorStatus.AddToClassList("range-sensor-status");
+            shieldStatus = AddLabel(report, "range-muted", "");
             ownStatus = AddLabel(report, "range-muted", "");
             AddLabel(report, "range-log-title", "Журнал боя");
             contactLog = new ScrollView();
@@ -568,6 +570,12 @@ namespace FleetProtocol.Range
                 combat && !observation.IsGlobal ? DisplayStyle.Flex : DisplayStyle.None;
             observerPicker.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
             sensorStatus.style.display = combat ? DisplayStyle.Flex : DisplayStyle.None;
+            var shield = combat ? observation.Observer?.Shield : null;
+            shieldStatus.style.display = shield == null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (shield != null)
+                shieldStatus.text = shield.Destroyed
+                    ? "Генератор щита уничтожен"
+                    : $"Щит · {shield.Charge * 100 / shield.Capacity:F0}%";
             if (combat)
             {
                 var choices = observation
@@ -724,14 +732,19 @@ namespace FleetProtocol.Range
             bool isImpact = contact.Kind == ContactKind.ProjectileImpact;
             if (isImpact)
                 impactCount++;
-            else
+            else if (contact.Kind == ContactKind.ShipCollision)
                 collisionCount++;
 
             var entry = AddLogEntry();
             float elapsedSeconds =
                 (Battle.Tick - 1) * BattleSimulation.StepSeconds + contact.TimeInTick;
             string time = elapsedSeconds.ToString("F2", CultureInfo.InvariantCulture);
-            string kind = isImpact ? "Попадание" : "Столкновение";
+            string kind = contact.Kind switch
+            {
+                ContactKind.ProjectileImpact => "Попадание",
+                ContactKind.ShieldImpact => "Щит поглотил энергию",
+                _ => "Столкновение",
+            };
             AddLabel(entry, "range-log-time", time + " с");
             AddLabel(
                 entry,

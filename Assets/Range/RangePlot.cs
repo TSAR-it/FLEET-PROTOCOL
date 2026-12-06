@@ -198,6 +198,8 @@ namespace FleetProtocol.Range
             {
                 Vector2 position = Project(ship.Motion.Position);
                 Color color = ship.Fleet == SkirmishScenario.Blue ? Blue : Amber;
+                if (ship.Shield?.Active(battle.Tick) == true)
+                    Ring(painter, position, ship.Shield.Radius * scale, Radar);
                 if (ship.IsLandingCraft)
                     DrawLandingCraft(painter, position, ship.Motion.Heading, color);
                 else if (

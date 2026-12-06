@@ -47,6 +47,18 @@ def generate(source):
         index = ("Катер", "Корвет", "Фрегат", "Эсминец").index(variant["class"])
         hull = {"K-K04-02-01": 118, "K-K14-02-01": 100}.get(key, [93, 150, 210, 265][index])
         armor_zone = ["nose", "port_forward", "port_aft", "stern", "starboard_aft", "starboard_forward"]
+        shield_slot = next((entry for entry in variant["slots"]
+                            if entry["required_kind"] == "SHD" and entry["default_module_id"]), None)
+        shield = None
+        if shield_slot:
+            module = modules[shield_slot["default_module_id"]]
+            params = module["params"]
+            shield = dict(
+                zone=armor_zone.index(shield_slot["zone"]), radius=params["radius_hull_multiplier"],
+                capacity=params["charge_capacity_MJ"], recharge=params["charge_rate_MW"],
+                power=params["active_power_MW"], overheat=params["empty_overheat_s"],
+                price=credits(module["price_credits"]),
+            )
         result.append(dict(
             id=key, model=variant["model_id"], name=variant["name"], shipClass=variant["class"],
             role=variant["role"], requiredRank=RANK[variant["unlock_rank"]],
@@ -55,7 +67,7 @@ def generate(source):
             hull=hull, armor=[23, 27, 35, 40][index],
             rounds={"K-K04-02-01": 12, "K-K14-02-01": 10}.get(key, [11, 14, 17, 20][index]),
             mass=[85, 117, 153, 200][index], radius=[2.4, 2.8, 3.2, 3.6][index],
-            armorZone=armor_zone.index(slot["zone"]),
+            armorZone=armor_zone.index(slot["zone"]), shield=shield,
             supplyPrice=max(1, credits(ammunition[options[0]["ammo"]]["price_credits"] * 8)),
             refit=dict(slotId=slot["id"], rank=slot["rank"], kind=slot["required_kind"],
                        placement=slot["placement"], mount=slot["required_mount"],

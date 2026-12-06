@@ -132,6 +132,8 @@ namespace FleetProtocol.Simulation.Tests
                             Assert.Empty(campaign.BuyModule(ship.id, replacement.id));
                         Assert.Empty(campaign.EquipModule(ship.id, replacement.id));
                     }
+                    if (ship.destroyedShield)
+                        Assert.Empty(campaign.ReplaceShield(ship.id));
                     Assert.Empty(campaign.RepairShip(ship.id));
                     Assert.Empty(campaign.Resupply(ship.id));
                 }
@@ -269,6 +271,50 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void ShipyardReplacesDestroyedShieldAndOldReplaysKeepTheirOriginalPhysics()
+        {
+            var catalog = LoadCatalog();
+            var state = new Campaign(catalog: catalog).Snapshot();
+            var original = state.fleet.Single(ship => ship.id == 2);
+            var spec = catalog.Find(original.variant).shield;
+            Assert.NotNull(spec);
+            original.destroyedShield = true;
+            original.armor[spec.zone] = 0;
+            var campaign = new Campaign(state, catalog);
+            Assert.False(campaign.CanLaunch);
+            Assert.Empty(campaign.RepairShip(original.id));
+            Assert.False(campaign.CanLaunch);
+            Assert.Empty(campaign.ReplaceShield(original.id));
+
+            var battle = campaign.LaunchFleet();
+            Assert.NotNull(battle.Battle.Ships.Single(ship => ship.Id == original.id).Shield);
+            Finish(battle);
+            Assert.True(campaign.Settle(battle));
+            var record = campaign.LastReplay;
+            Assert.True(record.shieldRules);
+            Assert.NotNull(
+                record
+                    .Open(null, catalog)
+                    .Battle.Ships.Single(ship => ship.Id == original.id)
+                    .Shield
+            );
+            record.shieldRules = false;
+            Assert.Null(
+                record
+                    .Open(null, catalog)
+                    .Battle.Ships.Single(ship => ship.Id == original.id)
+                    .Shield
+            );
+        }
+
+        private static void Finish(SkirmishScenario battle)
+        {
+            for (int step = 0; step < 3600 && !battle.IsComplete; step++)
+                battle.Step();
+            Assert.True(battle.IsComplete);
+        }
+
+        [Fact]
         public void EmptyDoctrineFieldsFromUnitySaveRestoreTheBuiltInGraphs()
         {
             var catalog = LoadCatalog();
@@ -352,6 +398,8 @@ namespace FleetProtocol.Simulation.Tests
                     Assert.Empty(pirates.BuyModule(ship.id, weapon.id));
                     Assert.Empty(pirates.EquipModule(ship.id, weapon.id));
                 }
+                if (ship.destroyedShield)
+                    Assert.Empty(pirates.ReplaceShield(ship.id));
                 Assert.Empty(pirates.RepairShip(ship.id));
                 Assert.Empty(pirates.Resupply(ship.id));
             }

@@ -32,7 +32,22 @@ namespace FleetProtocol.Simulation
         public float radius;
         public int armorZone;
         public int supplyPrice;
+        public FleetShield shield;
         public FlagshipRefit refit;
+    }
+
+    [Serializable]
+    public sealed class FleetShield
+    {
+        public int zone;
+        public float radius;
+        public float capacity;
+        public float recharge;
+        public float power;
+        public int overheat;
+        public int price;
+
+        public bool Available => radius > 1 && capacity > 0;
     }
 
     public enum DeploymentLane
@@ -53,6 +68,7 @@ namespace FleetProtocol.Simulation
         public int rounds;
         public string weapon;
         public bool destroyedWeapon;
+        public bool destroyedShield;
         public bool deployed;
         public bool legacyLanding;
         public DeploymentLane lane;
@@ -67,6 +83,7 @@ namespace FleetProtocol.Simulation
                 rounds = rounds,
                 weapon = weapon,
                 destroyedWeapon = destroyedWeapon,
+                destroyedShield = destroyedShield,
                 deployed = deployed,
                 lane = lane,
                 legacyLanding = legacyLanding,
@@ -152,6 +169,8 @@ namespace FleetProtocol.Simulation
                     return "Назначьте флагман во вкладке «Флот».";
                 if (state.fleet.Any(ship => ship.deployed && ship.destroyedWeapon))
                     return "Восстановите вооружение всех кораблей вылета.";
+                if (state.fleet.Any(ship => ship.deployed && ship.destroyedShield))
+                    return "Замените уничтоженные генераторы щитов в составе вылета.";
                 if (
                     Current.RequiresLandingCarrier
                     && !state.fleet.Any(ship => ship.deployed && IsCarrier(ship))
@@ -255,6 +274,21 @@ namespace FleetProtocol.Simulation
                 return "Недостаточно кредитов на боезапас.";
             state.credits -= model.supplyPrice;
             ship.rounds = model.rounds;
+            return "";
+        }
+
+        public string ReplaceShield(int id)
+        {
+            var ship = Owned(id);
+            if (ship == null || !ship.destroyedShield)
+                return "Генератор не требует замены.";
+            var shield = Model(ship.variant).shield;
+            if (shield?.Available != true)
+                return "Для этого корпуса нет штатного генератора.";
+            if (Credits < shield.price)
+                return "Недостаточно кредитов на генератор.";
+            state.credits -= shield.price;
+            ship.destroyedShield = false;
             return "";
         }
 
@@ -396,6 +430,7 @@ namespace FleetProtocol.Simulation
                 operation = OperationIndex,
                 rescueRules = true,
                 expandedStory = true,
+                shieldRules = true,
                 alternativeRescue = state.alternativeRescue,
                 galaxySortie = state.galaxySortie?.Copy(),
                 doctrine = Doctrine,
@@ -409,7 +444,8 @@ namespace FleetProtocol.Simulation
                 catalog,
                 fleet,
                 Flagship,
-                reserves
+                reserves,
+                shieldRules: true
             );
             return active;
         }
@@ -427,7 +463,8 @@ namespace FleetProtocol.Simulation
                     catalog,
                     DeploymentSnapshot(),
                     Flagship,
-                    new[] { DoctrineAt(1), DoctrineAt(2) }
+                    new[] { DoctrineAt(1), DoctrineAt(2) },
+                    shieldRules: true
                 )
                 : null;
 
