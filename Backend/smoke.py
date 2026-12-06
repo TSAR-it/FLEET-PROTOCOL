@@ -62,6 +62,21 @@ def verify(summary):
     return replay
 
 
+def verify_skirmish(summary):
+    status, stored = request(f"{RUNS}/{summary['id']}")
+    assert (status, stored) == (200, summary), (status, stored)
+    status, replay = request(f"{RUNS}/{summary['id']}/replay")
+    assert status == 200
+    assert replay["scenarioId"] == "skirmish-p1"
+    assert replay["replayVersion"] == 2
+    assert replay["outcome"] == summary["outcome"] != "InProgress"
+    assert len(replay["frames"]) == summary["finalTick"] + 1
+    assert len(replay["frames"][0]["ships"]) == 4
+    assert all(len(ship["systems"]["armor"]) == 6 for ship in replay["frames"][0]["ships"])
+    assert any(contact["kind"] == "projectileImpact" for contact in replay["contacts"])
+    return replay
+
+
 def create(record):
     wait_health(200)
     assert request(f"{RUNS}/{uuid4()}", authenticated=False)[0] == 401
@@ -76,7 +91,14 @@ def create(record):
     assert summary["projectileImpacts"] == 2 and summary["shipCollisions"] == 1
     assert request(RUNS, {**payload, "scenarioId": "different"})[0] == 409
     replay = verify(summary)
-    record.write_text(json.dumps({"summary": summary, "replay": replay}))
+    skirmish_request = {"requestId": str(uuid4()), "scenarioId": "skirmish-p1"}
+    status, skirmish = request(RUNS, skirmish_request)
+    assert status == 201
+    assert request(RUNS, skirmish_request) == (200, skirmish)
+    skirmish_replay = verify_skirmish(skirmish)
+    record.write_text(json.dumps({
+        "summary": summary, "replay": replay, "skirmish": skirmish, "skirmishReplay": skirmish_replay,
+    }))
 
 
 mode = sys.argv[1]
@@ -90,6 +112,8 @@ else:
         wait_health(200)
         saved = json.loads(record.read_text())
         assert verify(saved["summary"]) == saved["replay"]
+        if "skirmish" in saved:
+            assert verify_skirmish(saved["skirmish"]) == saved["skirmishReplay"]
         existing = saved["summary"]
         assert request(RUNS, {
             "requestId": existing["requestId"], "scenarioId": existing["scenarioId"],

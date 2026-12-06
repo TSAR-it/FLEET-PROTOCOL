@@ -1,6 +1,7 @@
 # Fleet Protocol backend
 
-The operator API records the fixed 240-tick `range-p0` scenario. The Unity
+The operator API records the fixed 240-tick `range-p0` scenario and runs
+`skirmish-p1` to its tactical outcome using the shared simulation. The Unity
 build can still run entirely offline. Completed diagnostics store every frame
 and contact, independently of future simulation releases.
 
@@ -27,7 +28,9 @@ Readiness returns HTTP 503 when the database or schema is unavailable.
 Supply `Authorization: Bearer <operator token>` for each API request. The
 health endpoints provide only status codes and need no token.
 
-- `POST /api/v1/runs` takes `{"requestId":"<uuid>","scenarioId":"range-p0"}`.
+- `POST /api/v1/runs` takes a request UUID and the scenario ID
+  `range-p0` or `skirmish-p1`. Reusing the same UUID returns the stored run.
+  A P1 replay includes the outcome, hull, zonal armor, energy, and rounds.
   It returns 201 for a new run and 200 for a repeated matching request. A reused
   request ID with another scenario returns 409. A saturated server returns 429.
 - `GET /api/v1/runs/{id}` returns the summary or 404.

@@ -93,10 +93,10 @@ runs.MapPost("", async (RunRequest input, CancellationToken cancellationToken) =
         if (existing is not null)
             return ForExisting(existing, input.ScenarioId);
 
-        if (input.ScenarioId != RangeRecorder.ScenarioId)
+        if (!RangeRecorder.Supports(input.ScenarioId))
             return Results.BadRequest();
 
-        var run = RangeRecorder.Run(input.RequestId, cancellationToken);
+        var run = RangeRecorder.Run(input.RequestId, input.ScenarioId, cancellationToken);
         if (await store.TrySaveAsync(run, cancellationToken))
             return Results.Created($"/api/v1/runs/{run.Summary.Id}", run.Summary);
 

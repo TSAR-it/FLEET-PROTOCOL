@@ -1,40 +1,85 @@
 using System.Numerics;
 using System.Reflection;
+using System.Text.Json.Serialization;
 using FleetProtocol.Simulation;
 
 namespace FleetProtocol.Api;
 
 internal static class RangeRecorder
 {
-    internal const string ScenarioId = "range-p0";
-    private const int ScenarioVersion = 1;
-    private const int ReplayVersion = 1;
-    private const int DurationTicks = 240;
+    internal const string RangeId = "range-p0";
+    internal const string SkirmishId = "skirmish-p1";
+    private const int RangeTicks = 240;
 
-    internal static RecordedRun Run(Guid requestId, CancellationToken cancellationToken)
+    internal static bool Supports(string scenarioId) =>
+        scenarioId == RangeId || scenarioId == SkirmishId;
+
+    internal static RecordedRun Run(
+        Guid requestId,
+        string scenarioId,
+        CancellationToken cancellationToken
+    )
     {
-        var scenario = new RangeScenario();
-        var frames = new ReplayFrame[DurationTicks + 1];
+        if (scenarioId == SkirmishId)
+        {
+            var scenario = new SkirmishScenario();
+            return Record(
+                requestId,
+                scenarioId,
+                scenario.Battle,
+                scenario.Step,
+                () => !scenario.IsComplete,
+                () => scenario.Outcome.ToString(),
+                cancellationToken
+            );
+        }
+
+        var range = new RangeScenario();
+        return Record(
+            requestId,
+            RangeId,
+            range.Battle,
+            range.Step,
+            () => range.Battle.Tick < RangeTicks,
+            () => null,
+            cancellationToken
+        );
+    }
+
+    private static RecordedRun Record(
+        Guid requestId,
+        string scenarioId,
+        BattleSimulation battle,
+        Action step,
+        Func<bool> pending,
+        Func<string?> outcome,
+        CancellationToken cancellationToken
+    )
+    {
+        const int scenarioVersion = 1;
+        int replayVersion = scenarioId == RangeId ? 1 : 2;
+        var frames = new List<ReplayFrame> { Snapshot(battle, replayVersion) };
         var contacts = new List<ContactEvent>();
         var build = typeof(RangeScenario)
             .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
             .InformationalVersion;
-
-        frames[0] = Snapshot(scenario.Battle);
-        for (int tick = 1; tick <= DurationTicks; tick++)
+        while (pending())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            scenario.Step();
-            frames[tick] = Snapshot(scenario.Battle);
-            foreach (var contact in scenario.Battle.Contacts)
+            step();
+            frames.Add(Snapshot(battle, replayVersion));
+            foreach (var contact in battle.Contacts)
             {
                 contacts.Add(
                     new ContactEvent(
-                        tick - 1,
+                        battle.Tick - 1,
                         contact.TimeInTick,
-                        contact.Kind == ContactKind.ProjectileImpact
-                            ? "projectileImpact"
-                            : "shipCollision",
+                        contact.Kind switch
+                        {
+                            ContactKind.ProjectileImpact => "projectileImpact",
+                            ContactKind.ShieldImpact => "shieldImpact",
+                            _ => "shipCollision",
+                        },
                         contact.SourceId,
                         contact.TargetId,
                         Coordinates.From(contact.Position),
@@ -45,31 +90,34 @@ internal static class RangeRecorder
         }
 
         Guid id = Guid.NewGuid();
+        string? result = outcome();
         var replay = new RunReplay(
             id,
-            ReplayVersion,
-            ScenarioId,
-            ScenarioVersion,
+            replayVersion,
+            scenarioId,
+            scenarioVersion,
             build,
             BattleSimulation.TicksPerSecond,
-            frames,
-            contacts
+            frames.ToArray(),
+            contacts,
+            result
         );
         var summary = new RunSummary(
             id,
             requestId,
-            ScenarioId,
-            ScenarioVersion,
-            ReplayVersion,
+            scenarioId,
+            scenarioVersion,
+            replayVersion,
             build,
-            DurationTicks,
+            battle.Tick,
             contacts.Count(contact => contact.Kind == "projectileImpact"),
-            contacts.Count(contact => contact.Kind == "shipCollision")
+            contacts.Count(contact => contact.Kind == "shipCollision"),
+            result
         );
         return new RecordedRun(summary, replay);
     }
 
-    private static ReplayFrame Snapshot(BattleSimulation battle) =>
+    private static ReplayFrame Snapshot(BattleSimulation battle, int version) =>
         new(
             battle.Tick,
             battle
@@ -78,7 +126,15 @@ internal static class RangeRecorder
                     ship.Fleet,
                     Coordinates.From(ship.Motion.Position),
                     Coordinates.From(ship.Motion.Velocity),
-                    ship.Motion.Heading
+                    ship.Motion.Heading,
+                    version >= 2 && ship.Systems is ShipSystems systems
+                        ? new SystemsFrame(
+                            systems.Hull,
+                            systems.Energy,
+                            systems.Rounds,
+                            Enum.GetValues<ArmorZone>().Select(systems.Armor).ToArray()
+                        )
+                        : null
                 ))
                 .ToArray(),
             battle
@@ -104,8 +160,12 @@ internal sealed record ShipFrame(
     int Fleet,
     Coordinates Position,
     Coordinates Velocity,
-    float Heading
+    float Heading,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        SystemsFrame? Systems = null
 );
+
+internal sealed record SystemsFrame(float Hull, float Energy, int Rounds, float[] Armor);
 
 internal sealed record ProjectileFrame(
     int Id,
@@ -135,7 +195,8 @@ internal sealed record RunSummary(
     string SimulationBuild,
     int FinalTick,
     int ProjectileImpacts,
-    int ShipCollisions
+    int ShipCollisions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Outcome = null
 );
 
 internal sealed record RunReplay(
@@ -146,7 +207,8 @@ internal sealed record RunReplay(
     string SimulationBuild,
     int TicksPerSecond,
     ReplayFrame[] Frames,
-    List<ContactEvent> Contacts
+    List<ContactEvent> Contacts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Outcome = null
 );
 
 internal sealed record RecordedRun(RunSummary Summary, RunReplay Replay);
