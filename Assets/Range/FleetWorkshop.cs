@@ -2,12 +2,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FleetProtocol.Simulation;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace FleetProtocol.Range
 {
     internal sealed class FleetWorkshop : VisualElement
     {
+        private const string TemplateKey = "fleet.templates.v1";
+
+        [Serializable]
+        private sealed class TemplateLibrary
+        {
+            public FleetTemplate[] entries = Array.Empty<FleetTemplate>();
+        }
+
         private static readonly List<string> Lanes = new List<string>
         {
             "По умолчанию",
@@ -20,13 +29,19 @@ namespace FleetProtocol.Range
         private readonly Label feedback;
         private readonly ScrollView left;
         private readonly ScrollView right;
+        private readonly TemplateLibrary templates;
+        private FleetTemplate selectedTemplate;
+        private FleetTemplateQuote templateQuote;
+        private string templateName = "";
         private Campaign campaign;
         private bool yard;
+        private bool showTemplates;
         private int selected;
 
         public FleetWorkshop(Action save)
         {
             this.save = save;
+            templates = LoadTemplates();
             AddToClassList("fleet-workspace");
             summary = CampaignScreen.LabelIn(this, "", "range-section-title");
             feedback = CampaignScreen.LabelIn(this, "", "fleet-feedback");
@@ -47,6 +62,9 @@ namespace FleetProtocol.Range
                 selected = 0;
             campaign = data;
             yard = showYard;
+            showTemplates = false;
+            selectedTemplate = null;
+            templateQuote = null;
             feedback.text = "";
             Render();
         }
@@ -68,6 +86,22 @@ namespace FleetProtocol.Range
             else
                 RenderRoster(ships);
 
+            if (!yard)
+            {
+                ActionButton(right, showTemplates ? "Вернуться к кораблю" : "Шаблоны флота", () =>
+                {
+                    showTemplates = !showTemplates;
+                    selectedTemplate = null;
+                    templateQuote = null;
+                    Render();
+                });
+                if (showTemplates)
+                {
+                    RenderTemplates();
+                    return;
+                }
+            }
+
             if (ship != null)
                 RenderShip(ships, ship);
             else
@@ -76,6 +110,104 @@ namespace FleetProtocol.Range
                     "Купите корпус на верфи, чтобы сформировать флот.",
                     "campaign-copy"
                 );
+        }
+
+        private void RenderTemplates()
+        {
+            var card = Card(right, "Шаблоны флота");
+            var name = new TextField("Название") { maxLength = 48, value = templateName };
+            name.RegisterValueChangedCallback(change => templateName = change.newValue);
+            card.Add(name);
+            ActionButton(card, "Сохранить шаблон", () =>
+            {
+                string title = templateName.Trim();
+                if (title.Length == 0)
+                    feedback.text = "Введите название шаблона.";
+                else if (templates.entries.Any(entry => entry.name == title))
+                    feedback.text = "Шаблон с этим названием уже существует.";
+                else if (campaign.Flagship == 0)
+                    feedback.text = "Назначьте флагман перед сохранением шаблона.";
+                else
+                {
+                    templates.entries = templates
+                        .entries.Append(campaign.CaptureFleetTemplate(title))
+                        .ToArray();
+                    SaveTemplates();
+                    templateName = "";
+                    feedback.text = "Шаблон сохранён для всех офлайн-кампаний.";
+                    Render();
+                }
+            });
+            foreach (FleetTemplate entry in templates.entries)
+                ActionButton(card, $"Рассчитать · {entry.name}", () =>
+                {
+                    selectedTemplate = entry;
+                    templateQuote = campaign.PreviewFleetTemplate(entry);
+                    Render();
+                });
+            if (selectedTemplate == null)
+                return;
+
+            var order = Card(right, selectedTemplate.name);
+            CampaignScreen.LabelIn(order, $"Стоимость · {templateQuote.Cost} кр.", "campaign-copy");
+            foreach (var purchases in templateQuote.Purchases.GroupBy(purchase => purchase))
+                CampaignScreen.LabelIn(
+                    order,
+                    $"{purchases.Key} · {purchases.Count()} шт.",
+                    "campaign-copy"
+                );
+            if (templateQuote.Error.Length > 0)
+                CampaignScreen.LabelIn(order, templateQuote.Error, "campaign-copy");
+            ActionButton(
+                order,
+                "Подтвердить состав",
+                () =>
+                {
+                    string error = campaign.ApplyFleetTemplate(
+                        selectedTemplate,
+                        templateQuote.Cost
+                    );
+                    selectedTemplate = null;
+                    templateQuote = null;
+                    if (error.Length == 0)
+                        selected = campaign.Flagship;
+                    Apply(error, "Состав по шаблону готов.");
+                },
+                templateQuote.Error.Length == 0
+            );
+            ActionButton(order, "Удалить шаблон", () =>
+            {
+                templates.entries = templates
+                    .entries.Where(entry => entry != selectedTemplate)
+                    .ToArray();
+                selectedTemplate = null;
+                templateQuote = null;
+                SaveTemplates();
+                Render();
+            });
+        }
+
+        private void SaveTemplates()
+        {
+            PlayerPrefs.SetString(TemplateKey, JsonUtility.ToJson(templates));
+            PlayerPrefs.Save();
+        }
+
+        private static TemplateLibrary LoadTemplates()
+        {
+            try
+            {
+                var library = JsonUtility.FromJson<TemplateLibrary>(
+                    PlayerPrefs.GetString(TemplateKey)
+                ) ?? new TemplateLibrary();
+                library.entries = library.entries?.Where(entry => entry != null).ToArray()
+                    ?? Array.Empty<FleetTemplate>();
+                return library;
+            }
+            catch (ArgumentException)
+            {
+                return new TemplateLibrary();
+            }
         }
 
         private void RenderMarket()

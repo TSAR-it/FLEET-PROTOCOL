@@ -419,7 +419,7 @@ namespace FleetProtocol.Simulation
                 ),
         };
 
-        private readonly CampaignSave state;
+        private CampaignSave state;
         private SkirmishScenario active;
         private CampaignReplay activeReplay;
 

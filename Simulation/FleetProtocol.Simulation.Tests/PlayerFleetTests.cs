@@ -467,6 +467,75 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void FleetTemplateQuotesOwnedAndMissingEquipmentBeforeApplyingItAcrossCampaigns()
+        {
+            var catalog = LoadCatalog();
+            var source = new Campaign(catalog: catalog);
+            Assert.Empty(source.BuyShip("P-K08-02-01"));
+            int cutter = source.Fleet.Last().id;
+            Assert.Empty(source.SetDeployed(cutter, true));
+            Assert.Empty(source.SetFlagship(cutter));
+            Assert.Empty(source.SetLane(cutter, DeploymentLane.Left));
+            var photon = source.Fleet.First();
+            var option = source
+                .Model(photon.variant)
+                .refit.modules.First(module => module.market && module.id != photon.weapon);
+            Assert.Empty(source.BuyModule(photon.id, option.id));
+            Assert.Empty(source.EquipModule(photon.id, option.id));
+            var retreat = DoctrineProgram.Parse("entry regroup\nregroup: withdraw");
+            Assert.Empty(
+                source.SaveGraph(
+                    2,
+                    retreat.Entry,
+                    retreat.Describe(),
+                    new[]
+                    {
+                        new DoctrinePosition
+                        {
+                            id = "regroup",
+                            x = 245,
+                            y = 93,
+                        },
+                    }
+                )
+            );
+            var template = JsonSerializer.Deserialize<FleetTemplate>(
+                JsonSerializer.Serialize(source.CaptureFleetTemplate("Контур"), Fields),
+                Fields
+            );
+            var target = new Campaign(catalog: catalog);
+            int credits = target.Credits;
+            var quote = target.PreviewFleetTemplate(template);
+            Assert.Empty(quote.Error);
+            Assert.Equal(2, quote.Purchases.Count);
+            Assert.True(quote.Cost > 0);
+            Assert.Equal(credits, target.Credits);
+            Assert.DoesNotContain(target.Fleet, ship => ship.variant == "P-K08-02-01");
+            Assert.NotEmpty(target.ApplyFleetTemplate(template, quote.Cost - 1));
+            Assert.Equal(credits, target.Credits);
+
+            var poorSave = target.Snapshot();
+            poorSave.credits = quote.Cost - 1;
+            var poor = new Campaign(poorSave, catalog);
+            Assert.NotEmpty(poor.ApplyFleetTemplate(template, quote.Cost));
+            Assert.Equal(poorSave.credits, poor.Credits);
+            Assert.DoesNotContain(poor.Fleet, ship => ship.variant == "P-K08-02-01");
+
+            Assert.Empty(target.ApplyFleetTemplate(template, quote.Cost));
+            Assert.Equal(credits - quote.Cost, target.Credits);
+            var restored = new Campaign(RoundTrip(target.Snapshot()), catalog);
+            var flagship = restored.Fleet.Single(ship => ship.id == restored.Flagship);
+            Assert.Equal("P-K08-02-01", flagship.variant);
+            Assert.Equal(DeploymentLane.Left, flagship.lane);
+            Assert.Equal(option.id, restored.Fleet.Single(ship => ship.id == photon.id).weapon);
+            Assert.Equal(retreat.Source, restored.DoctrineAt(2));
+            Assert.Equal(245, Assert.Single(restored.PositionsAt(2)).x);
+            Assert.Equal(0, restored.PreviewFleetTemplate(template).Cost);
+            Assert.Equal(restored.Flagship, restored.LaunchFleet().FlagshipId);
+            Assert.NotEmpty(restored.ApplyFleetTemplate(template, 0));
+        }
+
+        [Fact]
         public void ShipyardStockAndPricesFollowSavedProductionCycles()
         {
             var catalog = LoadCatalog();

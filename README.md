@@ -25,6 +25,10 @@ doctrines with movable blocks and connections. Connect each condition's
 yes and no outputs, then save. **Карта** returns to the operation briefing. Victory or a successful
 strategic objective advances the campaign toward the final faction choice.
 
+In **Флот → Шаблоны флота**, save a fleet recipe to reuse in any offline
+slot. Review the quote before commissioning missing hulls, weapons or
+ammunition. Campaigns keep their own ships and balances.
+
 The game stores campaign progress and up to 24 recent battles in this
 browser. Open **Архив** to choose a battle. The replay starts with global visibility and supports historical
 ship perspectives, pausing and seeking. It reconstructs the recorded
