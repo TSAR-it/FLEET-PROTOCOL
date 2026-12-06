@@ -429,8 +429,8 @@
 }
 
 .fpgraph-source .unity-text-input {
-    background-color: #132337;
-    color: #edf5ff;
+    background-color: #eef3f8;
+    color: #14283e;
     font-size: 15px;
     padding: 10px;
 }
