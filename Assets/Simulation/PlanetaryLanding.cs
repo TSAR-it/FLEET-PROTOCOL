@@ -8,17 +8,28 @@ namespace FleetProtocol.Simulation
     internal sealed class LandingPlan
     {
         internal LandingPlan(int carrierId, int fleet, params LandingTarget[] targets)
-            : this(new[] { carrierId }, fleet, targets) { }
+            : this(new[] { carrierId }, fleet, false, targets) { }
 
-        private LandingPlan(int[] carrierIds, int fleet, LandingTarget[] targets)
+        internal LandingPlan(
+            int carrierId,
+            int fleet,
+            bool prioritize,
+            params LandingTarget[] targets
+        )
+            : this(new[] { carrierId }, fleet, prioritize, targets) { }
+
+        private LandingPlan(int[] carrierIds, int fleet, bool prioritize, LandingTarget[] targets)
         {
             CarrierIds = carrierIds;
             Fleet = fleet;
             Targets = targets;
+            Prioritize = prioritize;
         }
 
-        internal LandingPlan WithCarriers(int[] ids) => new LandingPlan(ids, Fleet, Targets);
+        internal LandingPlan WithCarriers(int[] ids) =>
+            new LandingPlan(ids, Fleet, Prioritize, Targets);
 
+        internal bool Prioritize { get; }
         internal int[] CarrierIds { get; }
         internal int Fleet { get; }
         internal LandingTarget[] Targets { get; }
@@ -40,8 +51,11 @@ namespace FleetProtocol.Simulation
 
     public sealed class LandingSite
     {
-        internal LandingSite(LandingTarget target)
+        private readonly int maxDispatches;
+
+        internal LandingSite(LandingTarget target, int maxDispatches)
         {
+            this.maxDispatches = maxDispatches;
             Name = target.Name;
             Position = target.Position;
             Garrison = target.Garrison;
@@ -55,7 +69,7 @@ namespace FleetProtocol.Simulation
         internal float Garrison { get; private set; }
         internal float Troops { get; private set; }
         internal int Dispatches { get; set; }
-        internal bool CanReceive => !Captured && Dispatches < PlanetaryLanding.CraftPerSite;
+        internal bool CanReceive => !Captured && Dispatches < maxDispatches;
 
         internal void Land(int troops) => Troops += troops;
 
@@ -90,13 +104,18 @@ namespace FleetProtocol.Simulation
         {
             this.plan = plan;
             Sites = Array.AsReadOnly(
-                plan.Targets.Select(target => new LandingSite(target)).ToArray()
+                plan.Targets.Select(target => new LandingSite(
+                        target,
+                        plan.Prioritize ? 4 : CraftPerSite
+                    ))
+                    .ToArray()
             );
         }
 
         internal IReadOnlyList<LandingSite> Sites { get; }
         internal bool AllCaptured => Sites.All(site => site.Captured);
         internal int AttackingFleet => plan.Fleet;
+        internal bool Prioritize => plan.Prioritize;
 
         internal Vector2? StagingPoint(ShipBody ship)
         {

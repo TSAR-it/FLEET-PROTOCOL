@@ -50,6 +50,7 @@ namespace FleetProtocol.Simulation
         private readonly PlanetaryLanding landing;
         private readonly ConvoyEscort convoy;
         private readonly BoardingRescue boarding;
+        private readonly ShipBody relay;
         private static readonly DoctrineDecision RetreatCruiser = DoctrineProgram
             .Parse("entry retreat\nretreat: withdraw")
             .Evaluate(false, 100, 0);
@@ -174,6 +175,14 @@ namespace FleetProtocol.Simulation
             }
             if (configureObjectives && operation?.EscortConvoy == true)
                 convoy = new ConvoyEscort(Battle);
+            if (configureObjectives && operation?.JointAssault == true)
+            {
+                relay = crews.First(crew => crew.Ship.Id == 3).Ship;
+                relay.RadioRange = 62;
+                AddCrew(8, Blue, -34, 20, 145, 8, playerControlled: false);
+                roster.Add(8, new FleetHull { name = "Союзный флот · Корсар", model = "P-C10" });
+                AddCrew(9, Amber, 44, -24, 110, rounds, playerControlled: false);
+            }
             sensors.Sweep(Battle);
         }
 
@@ -216,6 +225,10 @@ namespace FleetProtocol.Simulation
         public BattleOutcome Outcome { get; private set; }
         public bool IsComplete { get; private set; }
         public bool ObjectiveMet { get; private set; }
+        public bool HasRelayObjective => relay != null;
+        public bool RelayDisabled =>
+            relay != null && (relay.Systems.Destroyed || relay.Systems.Armor(ArmorZone.Bow) <= 0);
+
         public RescueStatus Rescue => boarding?.Status ?? RescueStatus.None;
         public bool CruiserSecured =>
             boarding?.Prize == true && Battle.Ships.Contains(boarding.Target);
@@ -280,6 +293,8 @@ namespace FleetProtocol.Simulation
             );
             landing?.Resolve(Battle);
             convoy?.Resolve(Battle);
+            if (RelayDisabled)
+                relay.RadioRange = 0;
             FlagshipDestroyed |= Battle.DestroyedShips.Any(ship => ship.Id == FlagshipId);
 
             foreach (Combatant crew in crews)
@@ -319,7 +334,8 @@ namespace FleetProtocol.Simulation
                     : convoy != null ? convoy.Status == ConvoyStatus.Escaped
                     : IsDefendingLanding ? !landing.AllCaptured
                     : Outcome == BattleOutcome.BlueVictory
-                        && (landing == null || landing.AllCaptured);
+                        && (landing == null || landing.AllCaptured)
+                        && (!HasRelayObjective || RelayDisabled);
             }
         }
 
@@ -371,7 +387,8 @@ namespace FleetProtocol.Simulation
             WeaponFit weapon = null,
             FleetHull model = null,
             FleetShip configuration = null,
-            float? headingOverride = null
+            float? headingOverride = null,
+            bool playerControlled = true
         )
         {
             var systems = new ShipSystems(hull, model?.armor ?? 23, ammo, 11, 12, 4, 8);
@@ -396,6 +413,7 @@ namespace FleetProtocol.Simulation
                 new Combatant(ship)
                 {
                     Weapon = weapon,
+                    UnderPlayerCommand = fleet == Blue && playerControlled,
                     WeaponZone = (ArmorZone)(model?.armorZone ?? 0),
                     WeaponDestroyed = configuration?.destroyedWeapon ?? false,
                 }
@@ -410,12 +428,11 @@ namespace FleetProtocol.Simulation
 
             bool canWithdraw = systems.MainDriveAvailable;
             ShipBody target = FindTarget(ship);
-            if (ship.Fleet == Blue && command != null && command.Receivers.Contains(ship.Id))
+            if (crew.UnderPlayerCommand && command != null && command.Receivers.Contains(ship.Id))
                 crew.DoctrineSlot = command.Active;
-            var doctrine =
-                ship.Fleet == Blue
-                    ? command?.Program(crew.DoctrineSlot) ?? commandProgram
-                    : DoctrineProgram.Assault;
+            var doctrine = crew.UnderPlayerCommand
+                ? command?.Program(crew.DoctrineSlot) ?? commandProgram
+                : DoctrineProgram.Assault;
             DoctrineDecision decision =
                 ship == boarding?.Target
                     ? RetreatCruiser
@@ -424,7 +441,7 @@ namespace FleetProtocol.Simulation
                         systems.Hull * 100 / systems.HullCapacity,
                         systems.Rounds
                     );
-            if (ship.Fleet == Blue && crew.LastNode != decision.NodeId)
+            if (crew.UnderPlayerCommand && crew.LastNode != decision.NodeId)
                 decisions.Add(new DoctrineTrace(Battle.Tick, ship.Id, decision));
             crew.LastNode = decision.NodeId;
             crew.Withdrawing = decision.Order == DoctrineOrder.Withdraw;
@@ -434,7 +451,7 @@ namespace FleetProtocol.Simulation
             bool delivering =
                 staging.HasValue
                 && (
-                    rescueStaging.HasValue
+                    (rescueStaging.HasValue || landing?.Prioritize == true)
                         ? !crew.Withdrawing
                         : Outcome != BattleOutcome.InProgress
                             || (target == null && !crew.Withdrawing)
@@ -654,6 +671,7 @@ namespace FleetProtocol.Simulation
             internal int NextShot { get; set; }
             internal WarpDeparture Departure { get; } = new WarpDeparture();
             internal bool Withdrawing { get; set; }
+            internal bool UnderPlayerCommand { get; set; }
             internal WeaponFit Weapon { get; set; }
             internal ArmorZone WeaponZone { get; set; }
             internal bool WeaponDestroyed { get; set; }

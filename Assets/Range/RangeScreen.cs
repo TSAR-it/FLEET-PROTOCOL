@@ -508,7 +508,10 @@ namespace FleetProtocol.Range
             ConvoyStatus convoy = combat ? skirmish.Convoy : ConvoyStatus.None;
             RescueStatus rescue = combat ? skirmish.Rescue : RescueStatus.None;
             objectiveStatus.style.display =
-                showLanding || convoy != ConvoyStatus.None || rescue != RescueStatus.None
+                showLanding
+                || convoy != ConvoyStatus.None
+                || rescue != RescueStatus.None
+                || (combat && skirmish.HasRelayObjective)
                     ? DisplayStyle.Flex
                     : DisplayStyle.None;
             if (rescue != RescueStatus.None)
@@ -544,6 +547,10 @@ namespace FleetProtocol.Range
                         : "Стратегическая цель сорвана"
                     : $"{task} · Захвачено {captured}/{skirmish.LandingSites.Count}";
             }
+            if (combat && skirmish.HasRelayObjective)
+                objectiveStatus.text = skirmish.RelayDisabled
+                    ? "Ретранслятор Кассиопеи выведен из строя"
+                    : "Кассиопея · подавите ретранслятор и оборону";
             bool showCommand = combat && skirmish.HasDoctrineControl;
             commandToolbar.style.display = showCommand ? DisplayStyle.Flex : DisplayStyle.None;
             if (showCommand)

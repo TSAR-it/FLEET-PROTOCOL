@@ -266,6 +266,8 @@ namespace FleetProtocol.Range
 
             if (Data.LastReport.Length > 0)
                 LabelIn(panel, Data.LastReport, "campaign-copy");
+            if (Data.StoryDispatch.Length > 0)
+                LabelIn(panel, Data.StoryDispatch, "campaign-copy");
             if (Data.LastReplay.Available)
                 AddButton("Повтор последнего боя", () => replay(Data.LastReplay));
 

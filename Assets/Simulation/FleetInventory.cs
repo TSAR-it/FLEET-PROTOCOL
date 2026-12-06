@@ -100,17 +100,24 @@ namespace FleetProtocol.Simulation
 
         public IReadOnlyList<FleetShip> Fleet => state.fleet.Select(ship => ship.Copy()).ToArray();
         public int Flagship => state.fleetFlagship;
-        public string Doctrine => state.doctrine ?? DoctrineProgram.AssaultText;
+        public string Doctrine =>
+            string.IsNullOrWhiteSpace(state.doctrine)
+                ? DoctrineProgram.AssaultText
+                : state.doctrine;
         public const int DoctrineSlots = 3;
 
-        public string DoctrineAt(int slot) =>
-            slot switch
-            {
-                0 => Doctrine,
-                1 => GetReserve(0)?.source ?? DoctrineProgram.StandoffText,
-                2 => GetReserve(1)?.source ?? "entry retreat\nretreat: withdraw",
-                _ => throw new ArgumentOutOfRangeException(nameof(slot)),
-            };
+        public string DoctrineAt(int slot)
+        {
+            if (slot == 0)
+                return Doctrine;
+            if (slot < 0 || slot >= DoctrineSlots)
+                throw new ArgumentOutOfRangeException(nameof(slot));
+
+            var stored = GetReserve(slot - 1)?.source;
+            if (!string.IsNullOrWhiteSpace(stored))
+                return stored;
+            return slot == 1 ? DoctrineProgram.StandoffText : "entry retreat\nretreat: withdraw";
+        }
 
         private DoctrineProfile GetReserve(int index) =>
             state.reserves != null && state.reserves.Length > index ? state.reserves[index] : null;
@@ -388,6 +395,7 @@ namespace FleetProtocol.Simulation
                 version = 3,
                 operation = OperationIndex,
                 rescueRules = true,
+                expandedStory = true,
                 alternativeRescue = state.alternativeRescue,
                 galaxySortie = state.galaxySortie?.Copy(),
                 doctrine = Doctrine,

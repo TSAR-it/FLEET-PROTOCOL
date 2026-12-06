@@ -16,7 +16,8 @@ namespace FleetProtocol.Simulation
             LandingPlan landing = null,
             string controlTarget = null,
             bool escortConvoy = false,
-            bool boardingRescue = false
+            bool boardingRescue = false,
+            bool jointAssault = false
         )
         {
             System = system;
@@ -29,7 +30,31 @@ namespace FleetProtocol.Simulation
             ControlTarget = controlTarget;
             EscortConvoy = escortConvoy;
             BoardingRescue = boardingRescue;
+            JointAssault = jointAssault;
         }
+
+        internal CampaignOperation WithLanding(string brief, LandingPlan landing, bool captures) =>
+            new CampaignOperation(
+                System,
+                Name,
+                brief,
+                EnemyRounds,
+                Formation,
+                Reward,
+                landing,
+                captures ? System : ControlTarget
+            );
+
+        internal CampaignOperation WithJointAssault() =>
+            new CampaignOperation(
+                System,
+                Name,
+                "Соединитесь с союзным флотом. Выведите из строя вражеский ретранслятор и разгромите оборону Кассиопеи.",
+                EnemyRounds,
+                Formation,
+                Reward,
+                jointAssault: true
+            );
 
         public string System { get; }
         public string Name { get; }
@@ -40,6 +65,7 @@ namespace FleetProtocol.Simulation
         public bool RequiresLandingCarrier =>
             BoardingRescue || Landing?.Fleet == SkirmishScenario.Blue;
         internal bool BoardingRescue { get; }
+        internal bool JointAssault { get; }
         internal LandingPlan Landing { get; }
         internal int EnemyRounds { get; }
         internal int Formation { get; }
@@ -89,11 +115,13 @@ namespace FleetProtocol.Simulation
         public DoctrineSwitch[] doctrineOrders;
         public string result;
         public bool rescueRules;
+        public bool expandedStory;
         public bool alternativeRescue;
         public GalaxySortie galaxySortie;
 
         public CampaignOperation Details =>
-            galaxySortie?.ToOperation() ?? Campaign.ResolveOperation(operation, alternativeRescue);
+            galaxySortie?.ToOperation()
+            ?? Campaign.ResolveOperation(operation, alternativeRescue, expandedStory);
 
         public bool Available =>
             ticks > 0
@@ -308,6 +336,63 @@ namespace FleetProtocol.Simulation
                 }
             );
 
+        private static readonly IReadOnlyDictionary<
+            int,
+            CampaignOperation
+        > ExpandedStoryOperations = new Dictionary<int, CampaignOperation>
+        {
+            [5] = Operations[5]
+                .WithLanding(
+                    "Отразите контрудар ФЗИ. Сорвите высадку на Форпост-Прайме и орбитальной станции.",
+                    new LandingPlan(
+                        4,
+                        SkirmishScenario.Amber,
+                        new LandingTarget("Форпост-Прайм", -25, -12, 12),
+                        new LandingTarget("Форпост / Орбитальная станция", -28, 12, 8)
+                    ),
+                    captures: false
+                ),
+            [8] = Operations[8]
+                .WithLanding(
+                    "Прикройте десант на Полюсе. Адриана пытается выйти на связь во время атаки.",
+                    new LandingPlan(
+                        2,
+                        SkirmishScenario.Blue,
+                        true,
+                        new LandingTarget("Полярис", 19, -15, 12),
+                        new LandingTarget("Полюс III", 21, 14, 11),
+                        new LandingTarget("Полюс / Орбитальная станция", 26, 0, 5)
+                    ),
+                    captures: true
+                ),
+            [9] = Operations[9]
+                .WithLanding(
+                    "Сорвите контрнаступление. Защитите населённые объекты Лантана от десанта КЖ.",
+                    new LandingPlan(
+                        4,
+                        SkirmishScenario.Amber,
+                        new LandingTarget("Лантан-Прайм", -24, -15, 16),
+                        new LandingTarget("Лантан III", -21, 13, 9),
+                        new LandingTarget("Лантан / Орбитальная станция", -28, -1, 4)
+                    ),
+                    captures: false
+                ),
+            [10] = Operations[10].WithJointAssault(),
+            [11] = Operations[11]
+                .WithLanding(
+                    "Прорвите оборону столицы и прикройте высадку на Аурелии. Адриана передаёт документы по открытому каналу.",
+                    new LandingPlan(
+                        2,
+                        SkirmishScenario.Blue,
+                        true,
+                        new LandingTarget("Аурелия-Прайм", 19, -16, 12),
+                        new LandingTarget("Аурелия III", 22, 14, 9),
+                        new LandingTarget("Аурелия / Орбитальная станция", 26, 0, 6)
+                    ),
+                    captures: true
+                ),
+        };
+
         private readonly CampaignSave state;
         private SkirmishScenario active;
         private CampaignReplay activeReplay;
@@ -359,11 +444,18 @@ namespace FleetProtocol.Simulation
         public bool StartedAtAwareness => state.startedAtAwareness;
         public int OperationIndex => state.operation;
         public CampaignOperation Current =>
-            preparedGalaxyOperation ?? ResolveOperation(OperationIndex, state.alternativeRescue);
+            preparedGalaxyOperation
+            ?? ResolveOperation(OperationIndex, state.alternativeRescue, expandedStory: true);
 
-        internal static CampaignOperation ResolveOperation(int index, bool alternativeRescue) =>
+        internal static CampaignOperation ResolveOperation(
+            int index,
+            bool alternativeRescue,
+            bool expandedStory
+        ) =>
             index < 0 || index >= Operations.Count ? null
             : alternativeRescue && index == GardenOperationIndex ? GardenExtraction
+            : expandedStory && ExpandedStoryOperations.TryGetValue(index, out var operation)
+                ? operation
             : Operations[index];
 
         public string Rank =>
@@ -372,6 +464,34 @@ namespace FleetProtocol.Simulation
             : OperationIndex >= 3 ? "Капитан II ранга"
             : "Капитан III ранга";
         public string Faction => state.faction;
+        public string StoryDispatch =>
+            state.lastReplay.galaxySortie != null
+            || state.lastReplay.operation != OperationIndex - 1
+                ? ""
+                : state.lastReplay.operation switch
+                {
+                    0 =>
+                        "Марек Восс: «Твой отец верил, что свободный флот может изменить судьбу Лиора. Эти корабли теперь твои».",
+                    1 =>
+                        "Командование выдало гуманитарный груз ФЗИ за подкуп жителей. В эфире слышны другие позывные, чем у тех, кого называли наёмниками.",
+                    2 =>
+                        "На сбитых аппаратах видна символика ФЗИ. Командование требует передать записи и прекратить самостоятельную проверку.",
+                    3 =>
+                        "Элиза говорит, что была заложницей. В архиве крейсера осталась повреждённая запись о задержанном агенте.",
+                    4 =>
+                        "У повстанцев свои опознавательные знаки и требования к КЖ. Марек объявляет их ложным сопротивлением.",
+                    7 => "Адриана Вальтер: «Ты защищал свой мир. Но здесь ты не защищаешь никого».",
+                    8 =>
+                        "Перехваченные сообщения различают операции ФЗИ и КЖ. Элиза прерывает попытку Адрианы передать документы.",
+                    9 =>
+                        "Документы показывают, что пиратские победы не снизили бедность Лиора. Элиза передала ложное сообщение вместо вызова Адрианы.",
+                    10 =>
+                        "Командование требует сохранить верфи и промышленные объекты Кассиопеи. Их доход уже распределён в приказах.",
+                    11 =>
+                        "Адриана передала архивы ФЗИ, записи о налогах Лиора и приказы пиратов. Марек признал, что война шла за прибыль и власть. Элиза признала связь с пиратами. Независимые капитаны остались с вашим флотом.",
+                    _ => "",
+                };
+
         public string LastReport => state.report;
         public CampaignReplay LastReplay => CopyReplay(state.lastReplay);
         public IReadOnlyList<CampaignReplay> Archive => state.archive.Select(CopyReplay).ToArray();
@@ -419,6 +539,7 @@ namespace FleetProtocol.Simulation
                 version = 2,
                 operation = OperationIndex,
                 rescueRules = true,
+                expandedStory = true,
                 alternativeRescue = state.alternativeRescue,
                 flagship = state.flagship,
                 escort = state.escort,

@@ -269,6 +269,23 @@ namespace FleetProtocol.Simulation.Tests
         }
 
         [Fact]
+        public void EmptyDoctrineFieldsFromUnitySaveRestoreTheBuiltInGraphs()
+        {
+            var catalog = LoadCatalog();
+            var initial = new Campaign(catalog: catalog).Snapshot();
+            initial.doctrine = "";
+            initial.reserves = new[]
+            {
+                new DoctrineProfile { source = "" },
+                null,
+            };
+            var restored = new Campaign(initial, catalog);
+            Assert.Equal(DoctrineProgram.AssaultText, restored.Doctrine);
+            Assert.Equal(DoctrineProgram.StandoffText, restored.DoctrineAt(1));
+            Assert.NotNull(restored.LaunchFleet());
+        }
+
+        [Fact]
         public void AwarenessSupportsIndependentTerritorialOperationsAndReplays()
         {
             var catalog = LoadCatalog();

@@ -20,7 +20,19 @@ namespace FleetProtocol.Simulation.Tests
                 Finish(sortie);
 
                 Assert.True(campaign.Settle(sortie));
-                Assert.True(sortie.ObjectiveMet, Campaign.Operations[mission].Name);
+                Assert.True(
+                    sortie.ObjectiveMet,
+                    $"{Campaign.Operations[mission].Name} · {sortie.Battle.Tick} · {string.Join(" | ", sortie.LandingSites.Select(site => $"{site.Name}={site.Captured}"))} · {string.Join(",", sortie.Battle.Ships.Select(ship => $"{ship.Id}@{ship.Motion.Position} s={ship.Systems?.MainDriveAvailable}"))}"
+                );
+                if (mission == 5 || mission == 9)
+                    Assert.True(sortie.IsDefendingLanding);
+                if (mission == 8 || mission == 11)
+                {
+                    Assert.NotEmpty(sortie.LandingSites);
+                    Assert.All(sortie.LandingSites, site => Assert.True(site.Captured));
+                }
+                if (mission == 10)
+                    Assert.True(sortie.HasRelayObjective && sortie.RelayDisabled);
                 if (mission == 4)
                     Assert.Equal(ConvoyStatus.Escaped, sortie.Convoy);
                 Assert.False(campaign.Settle(sortie));
@@ -31,7 +43,9 @@ namespace FleetProtocol.Simulation.Tests
                 Assert.NotNull(replay);
                 Assert.True(replay.ObserveReplay(null).IsGlobal);
                 Assert.Equal(
-                    mission == 4 ? 5 : 4,
+                    mission == 10 ? 6
+                        : mission == 4 ? 5
+                        : 4,
                     replay.ObserveReplay(null).AvailableObservers.Count
                 );
                 for (int tick = 0; tick < campaign.LastReplay.ticks; tick++)
